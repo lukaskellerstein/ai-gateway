@@ -107,7 +107,7 @@ def scenario(gateway: Gateway, model: str) -> str:
 
     # `**gateway.body_extras` is the per-gateway calling contract from settings.py.
     # BOTH TURNS CARRY IT: a tool loop that sets a ceiling on the first call and
-    # forgets it on the second gets an empty final answer on Envoy, which reads
+    # forgets it on the second gets an empty final answer on Agent Router, which reads
     # like the tool result never arrived.
     first = client.chat.completions.create(
         model=model, messages=messages, tools=TOOLS, tool_choice="auto", **gateway.body_extras

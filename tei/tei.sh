@@ -20,7 +20,7 @@
 #
 # THIS IS THE ONE FILE THE TWO GATEWAYS SHARE (the user's choice, 2026-10-08): the start
 # flags live here once. What differs is data in each compose.yml — LiteLLM asks for
-# `embed,rerank`, Envoy for `embed` alone, because it cannot route a rerank to TEI.
+# `embed,rerank`, Agent Router for `embed` alone, because it cannot route a rerank to TEI.
 #
 #   up    a config that names no TEI alias starts nothing and releases what this gateway held,
 #         so GATEWAY_ENGINE=lms never pays for TEI. Otherwise each model is started unless its

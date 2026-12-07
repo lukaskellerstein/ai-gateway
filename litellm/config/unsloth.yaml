@@ -19,7 +19,7 @@
 #   IT REQUIRES A KEY. LMStudio takes any string; Unsloth answers 401 on every route without
 #   one, `/v1/models` included. It is personal, so it arrives from the shell and the line in
 #   .env stays blank. A BLANK KEY FAILS AT CALL TIME, NOT AT STARTUP: LiteLLM keeps the alias
-#   and answers 401 when you call it, and the Envoy gateway on 26000 does the same. Nothing
+#   and answers 401 when you call it, and the Agent Router gateway on 26000 does the same. Nothing
 #   complains while the gateway boots.
 #
 #   A GATEWAY CALL SWAPS ONE ACTIVE MODEL, and that slot SPANS chat and the embedder: calling
@@ -115,7 +115,7 @@ model_list:
   # loaded file — calling one after the other swaps nothing. A caller that wants speed changes
   # the name and nothing else. To think, call `unsloth-gemma4-26b`. A caller's thinking LEVEL
   # does not turn it back on; a body that says `enable_thinking: true` outright does, because
-  # LiteLLM lets the caller's field win over `extra_body` (2026-10-04). Envoy's copy overwrites
+  # LiteLLM lets the caller's field win over `extra_body` (2026-10-04). Agent Router's copy overwrites
   # it, so there nothing turns it back on.
   #
   # NO `lms-` TWIN IS NEEDED: LMStudio does not turn Gemma's reasoning on at all (see the note
@@ -158,7 +158,7 @@ model_list:
   #
   # WHY NOT THE MLX BUILD LMSTUDIO USES: Unsloth serves its Anthropic route, POST /v1/messages,
   # for GGUF models ONLY. With the MLX build loaded it answered 503 "No GGUF model loaded. Load
-  # a GGUF model first." — on 8888 directly, no gateway in the path — and Envoy's
+  # a GGUF model first." — on 8888 directly, no gateway in the path — and Agent Router's
   # `unsloth-qwen38-27b-anthropic` needs that route. The GGUF answered it with a thinking block
   # (both 2026-09-29). This file is not what needs the route, but one alias, one build: the
   # two gateways must mean the same weights by this name.

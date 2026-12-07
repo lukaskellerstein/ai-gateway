@@ -1,7 +1,7 @@
 """How this folder calls the gateway — THE ONE FILE TO EDIT WHEN YOU COPY IT. LITELLM.
 
 Every other file in this folder is byte-identical to the same folder in
-../../../envoy/tests, and none of them names a port, a key or a model. They read
+../../../agent-router/tests, and none of them names a port, a key or a model. They read
 this file. So to use this folder in another project: copy it, edit this file.
 
 Standard library only: these are values, and nothing else in the folder has to be
@@ -31,7 +31,7 @@ MODEL = os.environ.get("AI_GATEWAY_MODEL") or "lms-gemma4-e4b"
 
 # SEND THE THINKING LEVEL EVERY TIME — `reasoning_effort=` on ChatOpenAI puts it in the
 # body. Qwen 3.8's template defaults to `xhigh`, where one agent step took 693 s and
-# answered nothing (2026-09-30); LiteLLM stores `medium` on its Qwen routes, Envoy
+# answered nothing (2026-09-30); LiteLLM stores `medium` on its Qwen routes, Agent Router
 # stores nothing, so a caller that sends the level gets the same answer on both. Gemma
 # ignores it. An empty AI_GATEWAY_REASONING_EFFORT sends none: ChatOpenAI drops a None.
 REASONING_EFFORT = os.environ.get("AI_GATEWAY_REASONING_EFFORT", "medium") or None
@@ -59,7 +59,7 @@ MCP_URL = f"{ROOT_URL}/mcp"
 MCP_HEADERS = {"x-litellm-api-key": f"Bearer {API_KEY}"}
 
 # The port ../../config/settings.yaml expects `bench_hardware` on, so demo 3 starts
-# mcp_server.py there. Envoy's is 26090, so both suites can run at the same time.
+# mcp_server.py there. Agent Router's is 26090, so both suites can run at the same time.
 MCP_SERVER_PORT = 24090
 
 # How the gateway renames a server's tools: `<server>-<tool>`

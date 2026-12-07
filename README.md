@@ -32,7 +32,7 @@ the word and `up -d` again: the names differ only in the prefix.
 
 ## What you get
 
-- **Two gateways that share one vocabulary** — LiteLLM on 24000, Envoy AI Gateway on 26000.
+- **Two gateways that share one vocabulary** — LiteLLM on 24000, Agent Router on 26000.
   Both answer the same alias names, so a caller moves between them unchanged.
 - **Virtual keys, spend logs and budget ceilings** — on LiteLLM, backed by its own postgres.
   Local routes are shadow-priced, so a ceiling still trips on free traffic.
@@ -41,7 +41,7 @@ the word and `up -d` again: the names differ only in the prefix.
 - **Every engine at once, or exactly one** — the default config on both gateways serves all
   seven engines. Name a single engine instead and every other alias is absent, which is how you
   get a gateway that cannot reach a paid provider.
-- **A local reranker** — `tei-bge-reranker-m3`, Cohere-shaped on LiteLLM's `/rerank`. Envoy
+- **A local reranker** — `tei-bge-reranker-m3`, Cohere-shaped on LiteLLM's `/rerank`. Agent Router
   cannot route one, and its tests prove that rather than fake it.
 - **A measured overhead of 10–20 ms**, flat, on both gateways —
   [`benchmark/`](benchmark/README.md) is the proof.
@@ -58,20 +58,23 @@ one by deleting its folder. Nothing at the repo root starts anything.
 | Folder | Port | What it is | Start it with |
 |:--|:--|:--|:--|
 | [`litellm/`](litellm/) | **24000** | the primary endpoint: virtual keys, spend logs, budget ceilings, `/v1/messages`, an admin UI | `cd litellm && podman compose up -d` |
-| [`envoy/`](envoy/) | **26000** | the same alias names through [Envoy AI Gateway](https://aigateway.envoyproxy.io/docs) in standalone mode — a real Envoy data plane, no Kubernetes. Adds MCP, Prometheus and OpenTelemetry; has no spend controls | `cd envoy && podman compose up -d` |
+| [`agent-router/`](agent-router/) | **26000** | the same alias names through [Agent Router](https://theagentrouter.ai/docs) v1.3.0 (formerly Envoy AI Gateway) in standalone mode — a real Envoy data plane, no Kubernetes. Adds Prometheus, a usage view per project on 26080, and OpenTelemetry; has no spend controls | `cd agent-router && podman compose up -d` |
 
 **Start with `litellm/`.** It is the one every project should call, and the only one with
-spend controls — `envoy/` cannot cap a caller at all. `envoy/` is a second implementation of
+spend controls — `agent-router/` cannot cap a caller at all. `agent-router/` is a second implementation of
 the same vocabulary, useful for comparing gateways rather than for running work through.
 **[`COMPARISON.md`](COMPARISON.md) is the long answer** to which one and when.
 
 A third gateway, the MLflow AI Gateway on port 25000, was here until 2026-09-04 and was
 removed. [The bottom of this file](#what-was-removed) says why.
 
-**`envoy/` is the one you could actually deploy.** Its config is the same Kubernetes
-custom-resource API the Envoy AI Gateway controller reads in a cluster, so what is proven on
-this laptop is what would ship. It is also the only one here with an **MCP gateway**,
-Prometheus metrics and OpenTelemetry tracing.
+**`agent-router/` is the one you could actually deploy.** Its config is the same Kubernetes
+custom-resource API the Agent Router controller reads in a cluster, so what is proven on
+this laptop is what would ship. It is also the only one here with Prometheus metrics,
+OpenTelemetry tracing and a **token count per project** — send `x-project: <name>` and
+Grafana on 26080 sums it. **Agent Router is the Envoy AI Gateway, renamed upstream on
+2026-09-10**; the image, the CLI and the API kept their names, and this folder was `envoy/`
+until 2026-12-06. Same ports, so no caller changed.
 
 **Both can run at the same time**, on different ports and different engines, and neither
 reads a file belonging to the other. That independence has a price, and it is the one thing
@@ -93,9 +96,12 @@ flowchart LR
         litellm <--> pg1
     end
 
-    subgraph p2["compose project: ai-gateway-envoy"]
+    subgraph p2["compose project: ai-gateway-agent-router"]
         direction TB
         env["<b>aigw</b><br/>a real Envoy data plane<br/>26000 → 1975 · admin 26064"]
+        prom[("<b>prometheus</b> · 26070<br/>tokens per project")]
+        graf["<b>grafana</b> · 26080"]
+        env --> prom --> graf
     end
 
     engine{{"GATEWAY_ENGINE<br/>one per project"}}
@@ -128,7 +134,7 @@ There are no fallback chains either, so picking the engine is the only decision 
 money.
 
 **Only LiteLLM runs a postgres**, and it does not publish a port. It holds the virtual keys,
-the spend logs and the budget ceilings. **`envoy/` has no database at all** — its whole
+the spend logs and the budget ceilings. **`agent-router/` has no database at all** — its whole
 configuration is one file.
 
 The three local engines run **natively on the host**: they need the GPU. The containers reach
@@ -162,7 +168,7 @@ The commands are in that engine's config file, which also carries every trap it 
 [`litellm/config/ollama.yaml`](litellm/config/ollama.yaml). The hosted engines download
 nothing.
 
-For the other gateway, do the same in `envoy/`. It is independent: its own `.env`, its own
+For the other gateway, do the same in `agent-router/`. It is independent: its own `.env`, its own
 engine if you want a different one, and its own `up -d`.
 
 Everything here is measured on an Apple-Silicon MacBook with 128 GB of RAM.
@@ -184,8 +190,8 @@ reply = client.chat.completions.create(
 print(reply.choices[0].message.content)
 ```
 
-On port 26000 the key is ignored — **Envoy authenticates no caller at all** — and `max_tokens`
-stops being optional, because Envoy stores no route default. Each `tests/` directory is 29 more
+On port 26000 the key is ignored — **Agent Router authenticates no caller at all** — and `max_tokens`
+stops being optional, because Agent Router stores no route default. Each `tests/` directory is 29 more
 worked examples, one per way of calling the gateway.
 
 ## Configuration
@@ -197,7 +203,7 @@ commented, and this table is the short version.
 | Variable | Values | Default | In | Decides |
 |:--|:--|:--|:--|:--|
 | `GATEWAY_ENGINE` | `all` · `lms` · `unsloth` · `ollama` · `tei` · `openrouter` · `openai` · `cerebras` | `all` | both | which engines run, and so which aliases exist. `all` is a real file, `config/all.yaml`, not a list you write |
-| `AIGW_DEBUG` | `false` · `true` — **never empty** | `false` | `envoy/` | per-request logging. An empty value crash-loops the container: aigw parses it as a bool |
+| `AIGW_DEBUG` | `false` · `true` — **never empty** | `false` | `agent-router/` | per-request logging. An empty value crash-loops the container: aigw parses it as a bool |
 | `LITELLM_MASTER_KEY` | any string | `sk-litellm-master` | `litellm/` | the admin credential that mints virtual keys |
 | `UNSLOTH_API_KEY` | a key | *empty* | both | Unsloth answers `401` on every route without it |
 | `OPENROUTER_API_KEY` `OPENAI_API_KEY` | a key | *empty* | both | needed only when `GATEWAY_ENGINE` names that engine |
@@ -223,13 +229,13 @@ Each gateway needs its own copy; neither reads the other's.
 
 Both gateways answer these. The full per-gateway tables — with what each route needs and what
 it returns — are in [`litellm/README.md`](litellm/README.md#call-it) and
-[`envoy/README.md`](envoy/README.md#call-it).
+[`agent-router/README.md`](agent-router/README.md#call-it).
 
-| What you want | LiteLLM 24000 | Envoy 26000 |
+| What you want | LiteLLM 24000 | Agent Router 26000 |
 |:--|:--|:--|
 | the OpenAI route | `POST /v1/chat/completions` | same |
 | embeddings, on the engine's `*-embed` alias | `POST /v1/embeddings` | same |
-| rerank, Cohere-shaped, on `tei-bge-reranker-m3` | `POST /rerank` · `/v1/rerank` · `/v2/rerank` | **none** — [`envoy/config/tei.yaml`](envoy/config/tei.yaml) has the three attempts |
+| rerank, Cohere-shaped, on `tei-bge-reranker-m3` | `POST /rerank` · `/v1/rerank` · `/v2/rerank` | **none** — [`agent-router/config/tei.yaml`](agent-router/config/tei.yaml) has the three attempts |
 | the Responses API — the Codex SDK needs it | `POST /v1/responses` | same |
 | which aliases are being served right now | `GET /v1/models` | same |
 | the Anthropic route — Claude Code drives it | `POST /v1/messages`, on the plain alias | `POST /anthropic/v1/messages`, on `<alias>-anthropic` |
@@ -247,15 +253,21 @@ reset.
 
 **LiteLLM alone has a control plane** — `/key/generate`, `/key/info`, `/spend/logs`,
 `/model/info`, and an admin UI at `/ui` whose Logs tab carries the prompt and the response.
-**Envoy alone has Prometheus metrics** on 26064.
+**Agent Router alone has Prometheus metrics** on 26064, kept by Prometheus on 26070 and drawn by
+Grafana on 26080 — tokens per alias and per `x-project` header, not money.
+
+**Both serve `/v1/decisions`** — one probability per question about one input — and only on a
+hosted alias, so it bills: `openai-gpt6-luna` answered on both ports (2026-12-06).
+`tests/2_openai_client/run_decisions.py` makes that one call.
 
 **Both put MCP servers behind one endpoint, `/mcp`** (since 2026-10-07). A caller is given
 one URL. The gateway lists every server's tools, renames them by server, and forwards each
 call: `bench_hardware-bench_serial` on LiteLLM, which checks the caller's key there, and
-`bench-hardware__bench_serial` on Envoy, which does not. Each agent folder in `tests/`
-proves it on both ports, Codex excepted: on a local model it calls no MCP tool
-(openai/codex#19871), and through Envoy it drops the whole tool list (`TESTING.md` §5.7). `litellm/README.md` and
-`envoy/README.md` § MCP servers behind the gateway have the config.
+`bench-hardware__bench_serial` on Agent Router, which does not. Each agent folder in `tests/`
+proves it on both ports. Codex calls an MCP tool only where the engine reads its `namespace`
+shape (openai/codex#19871) — Unsloth since 2026.11.13 — and the assertion is still
+on a paid alias only (`TESTING.md` §5.1). `litellm/README.md` and
+`agent-router/README.md` § MCP servers behind the gateway have the config.
 
 ## The aliases
 
@@ -311,7 +323,7 @@ differently on `/v1/messages`. `litellm/README.md` § Provider × route has the 
 | `openrouter-gemma4-26b` | `google/gemma-4-26b-a4b-it` | `openrouter/` | both | 245760 | not stated | **$0.07 · $0.34** per 1M in·out |
 | `openrouter-gemma4-26b-free` | `google/gemma-4-26b-a4b-it:free` | `openrouter/` | **24000 only** | 229376 | not stated | free, rate-limited — see below |
 | `openrouter-qwen38-27b` | `qwen/qwen3.8-27b` | `openrouter/` | both | 245760 | not stated | **$0.025–$0.45 · $1.875–$4.40** per 1M in·out, by provider. LiteLLM logs OpenRouter's own `usage.cost`; the configured $0.45 · $4.40 is only the fallback. **It reasons** |
-| `openai-gpt6-luna` | `gpt-6-luna` | `openai/` | both | 922000 | — | **$0.10 · $0.50** per 1M in·out, the cheapest tier; **it reasons**; **on 26000 send `max_completion_tokens`** — Envoy forwards `max_tokens` and GPT 6 rejects it; LiteLLM rewrites it from v1.102.0 |
+| `openai-gpt6-luna` | `gpt-6-luna` | `openai/` | both | 922000 | — | **$0.10 · $0.50** per 1M in·out, the cheapest tier; **it reasons**; **on 26000 send `max_completion_tokens`** — Agent Router forwards `max_tokens` and GPT 6 rejects it; LiteLLM rewrites it from v1.102.0 |
 | `openai-gpt61-terra` | `gpt-6.1-terra` | `openai/` | both | 922000 | — | **$1.00 · $5.00** per 1M in·out, the cheapest GPT 6.1 — there is no 6.1 Luna; **it reasons**; the same `max_completion_tokens` rule on 26000 |
 | `openai-embed3-small` | `text-embedding-3-small` | `openai/` | both | 8191 | — | **paid**, 1536 dims |
 | `cerebras-qwen38-27b` | `qwen-3.8-27b` | `cerebras/` | both | 49152 | FP16/FP8 | **$0.99 · $1.49** per 1M in·out; ~1000 tok/s; vision (base64 only), tools; **it reasons** — send `reasoning_effort` on long-output prompts or the thinking can eat all of `max_tokens` |
@@ -325,14 +337,14 @@ on the local routes, larger on the hosted ones. E4B caps at 131072, hence 122880
 `openai-embed3-small`'s 8191 is the model's own limit, not a subtraction.
 
 **Every alias in the table is hand-written**, in `litellm/config/<engine>.yaml` and
-`envoy/config/<engine>.yaml`. There is no generated configuration anywhere in this repo: an
+`agent-router/config/<engine>.yaml`. There is no generated configuration anywhere in this repo: an
 auto-discovery service in `litellm/` used to add every model an engine held on disk, and it was
 removed on 2026-09-06 — see [What was removed](#what-was-removed).
 
 **The default config serves all of them at once.** `GATEWAY_ENGINE=all` reads `config/all.yaml`
-in either project. On LiteLLM that file is eight `include:` lines and copies nothing; on Envoy
-it copies the seven engine files, because `aigw run` takes one file path and Envoy's config has
-no include mechanism. **So adding an alias to Envoy is two edits there, not one.**
+in either project. On LiteLLM that file is eight `include:` lines and copies nothing; on Agent Router
+it copies the seven engine files, because `aigw run` takes one file path and Agent Router's config has
+no include mechanism. **So adding an alias to Agent Router is two edits there, not one.**
 
 **The names changed on 2026-09-29, and the old ones now 404.** Until then an alias carried only
 its engine and a size, so `lms-26b` (Gemma) and `lms-27b` (Qwen) would have been one digit
@@ -370,7 +382,7 @@ There is no `lms-` twin because none is needed: LMStudio never turns Gemma's thi
   all. It is decided **per model and engine**: `unsloth-gemma4-26b` emits a reasoning block while
   `lms-gemma4-26b` on identical weights does not (2026-08-27), and `lms-gemma4-e4b` spent 65 of 70 completion
   tokens reasoning (2026-08-28). Treat every chat alias as capable of it. **On port 26000 this
-  is your job** — Envoy cannot store a per-route `max_tokens`, so the caller must send one.
+  is your job** — Agent Router cannot store a per-route `max_tokens`, so the caller must send one.
 - **Embedding vectors do not mix across models — or across *builds* of one model.** All three
   local embedders are nomic v1.5 at 768 dims in a **different build**: Q4_K_M on LMStudio,
   Q8_0 on Unsloth, F16 on Ollama. `openai-embed3-small` is a different model at 1536 dims. A query
@@ -392,7 +404,7 @@ things to know:
   nothing, and stops. `allow_fallbacks: false` is half the pin — without it OpenRouter
   reroutes exactly when the pinned provider is busy. The price is a 429 when Google AI Studio
   is at its limit: a visible failure over an invisible one.
-- **`openrouter-gemma4-26b-free` is therefore absent from `envoy/`.** Envoy has no `extra_body`
+- **`openrouter-gemma4-26b-free` is therefore absent from `agent-router/`.** Agent Router has no `extra_body`
   equivalent, so it cannot carry the pin, and an unpinned copy would look like LiteLLM's route
   while carrying the failure the pin exists to stop. It is the one alias that 404s on 26000 by
   design.
@@ -449,7 +461,7 @@ again. [`tei/README.md`](tei/README.md) has the install and the checks.
 
 ```bash
 cd litellm/tests && uv run run_all.py    # 7 rows against 24000
-cd envoy/tests   && uv run run_all.py    # 7 rows against 26000
+cd agent-router/tests && uv run run_all.py    # 7 rows against 26000
 ```
 
 **A suite is seven folders, one per way of calling the gateway**, ordered by distance from the
@@ -459,7 +471,7 @@ step. **Each folder is an example to copy**: its own `settings.py` holds the URL
 default alias, the thinking level and every client setting that matters for the prompt cache,
 and it is the one file that differs between the two projects. Copy a folder, edit that file.
 
-| Folder | Calls the gateway with | LiteLLM | Envoy |
+| Folder | Calls the gateway with | LiteLLM | Agent Router |
 |:--|:--|:--|:--|
 | `1_http_client` | `urllib`, no dependencies at all | yes | yes |
 | `2_openai_client` | `openai` — 4 call kinds + the contract test | yes | yes |
@@ -469,14 +481,14 @@ and it is the one file that differs between the two projects. Copy a folder, edi
 | `6_codex_sdk` | a `model_providers` override → the Responses API. **Five scenarios: query, session, structured output, MCP wiring, gateway MCP wiring** | yes | yes |
 | `7_opencode_sdk` | an `@ai-sdk/openai-compatible` provider. **Six scenarios: query, session, agent, MCP, structured output, gateway MCP** | yes | yes |
 
-¹ every scenario runs on an `<alias>-anthropic` alias, because Envoy's Anthropic→OpenAI
+¹ every scenario runs on an `<alias>-anthropic` alias, because Agent Router's Anthropic→OpenAI
 translation puts a `thinking` block into the OpenAI body and the **engine** rejects it — the
 same 400 comes back with no gateway in the path. **All five engine configs carry those
 aliases now**, and four of the five are true pass-throughs: the three local engines and
 OpenRouter all serve the Anthropic Messages API natively, so nothing is translated.
 The `openai-*-anthropic` aliases are the exception and must be translated, which is where the folder
 fails on that one engine. The folder resolves the alias and refuses to run without it. See
-`envoy/tests/5_claude_agent_sdk/README.md`.
+`agent-router/tests/5_claude_agent_sdk/README.md`.
 
 Every script prints the full response, so each doubles as a sample to copy from; the exit code
 is `1` on any failure. **The default alias is `lms-gemma4-e4b`**, set in each folder's
@@ -493,9 +505,9 @@ again: the `-26b` aliases are the same weights on four engines, so the differenc
 engine.
 
 Each suite also **declares its own gateway's calling contract** and checks it, and the two are
-genuinely different — Envoy lists its models like LiteLLM and checks no key at all:
+genuinely different — Agent Router lists its models like LiteLLM and checks no key at all:
 
-| | LiteLLM 24000 | Envoy 26000 |
+| | LiteLLM 24000 | Agent Router 26000 |
 |:--|:--|:--|
 | checks the caller's API key | **yes** | no |
 | `GET /models` lists the aliases | **yes** | **yes** |
@@ -512,7 +524,7 @@ project now tests itself, and cross-gateway drift is found by calling the ports 
 **Every engine, on both gateways, measured 2026-09-05.** A cell is the seven folders — 29
 scenarios — against that engine on that port.
 
-| Engine | Alias driven | LiteLLM 24000 | Envoy 26000 |
+| Engine | Alias driven | LiteLLM 24000 | Agent Router 26000 |
 |:--|:--|:--|:--|
 | `lms` | `lms-gemma4-e4b` | **7/7** | **7/7** |
 | `ollama` | `ollama-gemma4-e4b` | **7/7** | **7/7** |
@@ -528,14 +540,14 @@ The whole local matrix — six cells, 42 folder runs — went green in one unint
 **Proving the two paid engines cost a few cents**: OpenRouter billed **$0.0516** for the entire
 session, agent loops included. That is worth knowing before anyone skips them again.
 
-**The two red cells are both Envoy plus hosted OpenAI, and neither is fixable in this repo:**
+**The two red cells are both Agent Router plus hosted OpenAI, and neither is fixable in this repo:**
 
-- **Folder 5 — `400 Unknown parameter: 'thinking'`.** Envoy's Anthropic→OpenAI translator
+- **Folder 5 — `400 Unknown parameter: 'thinking'`.** Agent Router's Anthropic→OpenAI translator
   passes Anthropic's `thinking` field through verbatim. That is right for a vLLM-style backend
   and wrong for api.openai.com, which has no such parameter. `MAX_THINKING_TOKENS=0` takes it
   to 6/7 and is deliberately **not** wired in, so the gap stays visible.
 - **Folder 7 — `400 Unsupported parameter: 'max_tokens'`.** OpenCode sends `max_tokens`, the
-  GPT-5 family rejects it, and Envoy is a pass-through that does not rewrite it — LiteLLM does,
+  GPT-5 family rejects it, and Agent Router is a pass-through that does not rewrite it — LiteLLM does,
   which is why the same folder is green there. It is an open OpenCode bug with nothing on this
   side to change.
 
@@ -560,11 +572,11 @@ suite deliberately does not cover is in each folder's own `tests/README.md`.
 ## Which gateway should you use?
 
 **Run `litellm/`.** It is the only one with virtual keys, budget ceilings, per-request cost and
-a web UI that shows you the prompt and the reply with nothing to install. Reach for `envoy/`
+a web UI that shows you the prompt and the reply with nothing to install. Reach for `agent-router/`
 when you need what LiteLLM has no answer for: a config that deploys to Kubernetes unchanged, an
 MCP gateway, Prometheus metrics, or a proxy small enough that its footprint does not matter.
 
-| | LiteLLM 24000 | Envoy 26000 |
+| | LiteLLM 24000 | Agent Router 26000 |
 |:--|:--|:--|
 | what it is | a **control plane** — it knows things about traffic | a **data plane** that would run in production |
 | weight, measured | 2 services, a database, **~1.0 GB** RAM, 9.4 s restart | **1 service, no database, ~130 MB**, 1.3 s restart |
@@ -597,7 +609,7 @@ measures its own client.
 ```text
 ai-gateway/
 ├── README.md                   this file — the front door and the shared vocabulary
-├── COMPARISON.md               LiteLLM or Envoy: features, resources, speed, and when
+├── COMPARISON.md               LiteLLM or Agent Router: features, resources, speed, and when
 │                               to choose which. The benchmark results live here
 ├── TESTING.md                  the handover: versions, the coverage matrix, every OPEN
 │                               bug with a reproduction, every FIXED one with the dead ends
@@ -612,11 +624,14 @@ ai-gateway/
 │   └── README.md
 ├── benchmark/                  what the GATEWAY itself costs — the only thing here
 │                               that calls both ports. No dependencies
-├── envoy/                      compose project `ai-gateway-envoy`      PORT 26000
-│   ├── compose.yml                 ONE container: aigw. No database · tei (../tei/tei.sh)
+├── agent-router/               compose project `ai-gateway-agent-router` PORT 26000
+│   ├── compose.yml                 aigw. No database · prometheus 26070 · grafana 26080
+│   │                               · tei (../tei/tei.sh)
 │   ├── .env.example
 │   ├── config/                     the alias list — Kubernetes custom resources,
 │   │                               plus all.yaml which COPIES all seven
+│   ├── monitoring/                 Prometheus' scrape config, Grafana's data source and
+│   │                               dashboard — the usage view per project
 │   ├── tests/                      the same SEVEN, all of them working
 │   └── README.md
 ├── tei/                        NOT a compose project: TEI runs natively, for the Metal GPU
@@ -638,10 +653,10 @@ That is not a theory: `mlflow/` was deleted on 2026-09-04 and nothing else stopp
   profiles until 2026-09-03. The profile switch was replaced by the directory you stand in:
   removing a gateway is now `rm -rf` plus a doc edit, and no project can break another by a
   bad edit. The costs are real and listed above — a `.env` each, an alias that has to be added
-  twice, and no suite that checks the two agree. Adding `envoy/` on 2026-09-04 tested the
+  twice, and no suite that checks the two agree. Adding `envoy/` (now `agent-router/`) on 2026-09-04 tested the
   design one way and **removing `mlflow/` the same day tested it the other**: both were a
   folder and a doc edit, and neither touched the other projects.
-- **Envoy AI Gateway runs in standalone mode, not Kubernetes.** `aigw run` reads the same
+- **Agent Router runs in standalone mode, not Kubernetes.** `aigw run` reads the same
   custom resources a cluster would and starts a real Envoy from them, so the config is
   portable without the repo carrying a cluster. What it costs is spend control: `QuotaPolicy`
   and token rate limiting need Redis and an Envoy Gateway install, so budgets stay LiteLLM's
@@ -676,7 +691,7 @@ Issues and pull requests are welcome. Most changes here are an alias — a model
 this repo does not name yet — and there is one rule that catches everyone:
 
 > **An alias is one edit per gateway you run — two, if you run both.** Add it to
-> `litellm/config/<engine>.yaml` **and** `envoy/config/<engine>.yaml`. Do one and the name
+> `litellm/config/<engine>.yaml` **and** `agent-router/config/<engine>.yaml`. Do one and the name
 > answers on that port and 404s on the other, with nothing in any log to say why, and no test
 > that catches it.
 
@@ -686,7 +701,7 @@ this repo does not name yet — and there is one rule that catches everyone:
    an alias needs four things: the `model_list` entry, its shadow price, its
    `max_input_tokens`, and a row in the table above. Miss the price and a budget ceiling
    becomes a no-op.
-3. Do the same in `envoy/config/<engine>.yaml`. On the Envoy side an alias is one
+3. Do the same in `agent-router/config/<engine>.yaml`. On the Agent Router side an alias is one
    `AIGatewayRoute` rule: an exact `x-ai-eg-model` match, a `modelNameOverride`, and a
    `request` timeout.
 4. Prove it on **every** port you added it to — `up -d` in each folder, then
@@ -708,7 +723,7 @@ served the same alias names through `mlflow/`, and the folder is gone.
 It was removed because it was the weakest of the three on every measure that mattered, and it
 carried the most machinery. Measured while all three ran side by side:
 
-| | LiteLLM 24000 | MLflow 25000 | Envoy 26000 |
+| | LiteLLM 24000 | MLflow 25000 | Agent Router 26000 |
 |:--|:--|:--|:--|
 | checks the caller's API key | yes | **no** | no |
 | virtual keys, spend logs, budget ceilings | yes | **no** | no |
@@ -722,11 +737,11 @@ carried the most machinery. Measured while all three ran side by side:
 
 There was no row it won. It also cost the most to keep: its own postgres, a seeding one-shot,
 a second copy of the discovery prober, and about 1200 lines of Python — because the MLflow
-gateway has no config file, so its alias list had to *be* code. LiteLLM and Envoy are stock
+gateway has no config file, so its alias list had to *be* code. LiteLLM and Agent Router are stock
 images and config files with no code at all.
 
 **What the two survivors are for is clearer without it.** LiteLLM is the one to run work
-through: keys, ceilings, spend, an admin UI. Envoy is the one that would actually deploy — its
+through: keys, ceilings, spend, an admin UI. Agent Router is the one that would actually deploy — its
 config is the same Kubernetes custom-resource API a cluster reads. MLflow sat between them and
 was worse at both jobs.
 

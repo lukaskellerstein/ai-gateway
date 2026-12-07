@@ -93,7 +93,7 @@ def config_for(alias: str, **extra: Any) -> dict:
         # `ask`, and nobody is there to answer. Gemma 4 31B asked `read` for
         # `/order.json` — the disk root, not the working directory — and the
         # session sat on that prompt until the 3600 s request timeout
-        # (lms-gemma-4-31b through Envoy, 2026-10-02). Denied, the tool returns
+        # (lms-gemma-4-31b through Agent Router, 2026-10-02). Denied, the tool returns
         # an error the model can recover from.
         "permission": {"bash": "deny", "edit": "deny", "external_directory": "deny"},
     }
@@ -106,7 +106,7 @@ def gateway_mcp_server() -> Iterator[None]:
     """Run `mcp_server.py` over HTTP, on the port the GATEWAY expects, for one scenario.
 
     THE AGENT IS NEVER TOLD THIS PORT. The gateway's own config points at it — an
-    `mcp_servers` entry on LiteLLM, an `MCPRoute` on Envoy — and the agent gets only
+    `mcp_servers` entry on LiteLLM, an `MCPRoute` on Agent Router — and the agent gets only
     `MCP_URL`, so a scenario that passes made its calls THROUGH the gateway.
 
     A PORT THAT IS ALREADY TAKEN FAILS LOUDLY, rather than testing a server some

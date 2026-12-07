@@ -19,7 +19,7 @@ uv run run_benchmark.py --aliases lms-gemma4-26b --no-write
 [`settings.py`](settings.py) is the one file to edit: the URL, the key, the alias,
 the thinking level (`reasoning_effort=` on ChatOpenAI, `medium` by default), the
 `max_tokens` ceiling and `stream_usage`. Every other file is byte-identical to the
-Envoy copy. `uv run run_benchmark.py` runs the shared task through demo 2's loop and
+Agent Router copy. `uv run run_benchmark.py` runs the shared task through demo 2's loop and
 times every model request; `RESULTS.md` holds the numbers.
 
 | Demo | Builds | Shows |
@@ -73,13 +73,13 @@ tell "the gateway is broken" from "the market is closed".
 config names — `MCP_SERVER_PORT` in `settings.py` — and gives the agent nothing
 but `MCP_URL`. `langchain-mcp-adapters` turns the gateway's tools into ordinary
 LangChain tools. **The renamed tool is the proof**: `bench_hardware-bench_serial` on
-LiteLLM, `bench-hardware__bench_serial` on Envoy, and the demo asserts the model
+LiteLLM, `bench-hardware__bench_serial` on Agent Router, and the demo asserts the model
 called it and that `SN-4417-QX` reached the answer.
 
 ## `max_tokens`
 
 `build_model` passes `MAX_TOKENS` from [`settings.py`](settings.py) — `None` here,
-because LiteLLM stores a ceiling on every route in `../../config/`. The Envoy copy
+because LiteLLM stores a ceiling on every route in `../../config/`. The Agent Router copy
 of this folder passes `8192`, because that gateway stores no default and an
 unbounded agent turn on a reasoning model runs for minutes.
 

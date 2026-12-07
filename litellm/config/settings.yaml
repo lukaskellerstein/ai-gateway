@@ -28,8 +28,8 @@
 # the proxy would boot with NO master key.
 #
 # ---------------------------------------------------------------------------------
-# THE OTHER GATEWAY HAS ITS OWN LIST AND DOES NOT READ ANY OF THIS. Envoy's routes live in
-# envoy/config/<engine>.yaml — Kubernetes custom resources, a different shape entirely. So AN
+# THE OTHER GATEWAY HAS ITS OWN LIST AND DOES NOT READ ANY OF THIS. Agent Router's routes live in
+# agent-router/config/<engine>.yaml — Kubernetes custom resources, a different shape entirely. So AN
 # ALIAS IS TWO EDITS, one per gateway. Add it on one side only and the name answers on 24000
 # and 404s on 26000, with nothing in either log to say why.
 #
@@ -38,7 +38,7 @@
 #   2. its price — an unpriced route logs $0, which makes a budget ceiling a no-op
 #   3. its max_input_tokens — with enable_pre_call_checks on, this is what catches an
 #      over-long prompt before it reaches the model
-#   4. THE MATCHING AIGatewayRoute rule in envoy/config/<engine>.yaml — the other gateway's
+#   4. THE MATCHING AIGatewayRoute rule in agent-router/config/<engine>.yaml — the other gateway's
 #      list: an exact x-ai-eg-model match, a modelNameOverride, and a request timeout
 #   5. the alias table in README.md — a route nobody documents is a route nobody calls
 #
@@ -142,7 +142,7 @@ litellm_settings:
   #
   # IF A CLIENT EVER NEEDS THE OPPOSITE, do not flip this line. Give that alias its own
   # route with `model_info.supported_endpoints: ["/v1/messages"]`, which IS per-alias
-  # (handler.py:87) — the same shape as Envoy's `<alias>-anthropic` aliases. Then record
+  # (handler.py:87) — the same shape as Agent Router's `<alias>-anthropic` aliases. Then record
   # both directions in ../README.md § Provider x route.
   use_chat_completions_url_for_anthropic_messages: true
 
@@ -159,7 +159,7 @@ litellm_settings:
   # names it pointed at. If you do add one: budget every key that can reach it, and read
   # `api_base` in /spend/logs to find out after the fact where a request actually ran.
   #
-  # ENVOY CAN EXPRESS A CHAIN AND EXPRESSES NONE, matching this file. Add a chain here
+  # AGENT ROUTER CAN EXPRESS A CHAIN AND EXPRESSES NONE, matching this file. Add a chain here
   # without adding the matching one there and the two gateways behave differently under
   # exactly the failure a chain exists to survive.
 
@@ -186,7 +186,7 @@ general_settings:
 # and on every client request, and a failure is a WARNING that skips that server and keeps
 # the rest (mcp_server_manager.py:3261 and :5856). So /mcp works while `bench_hardware` is
 # down, which is most of the time: `tools: []`, with `_meta` naming it `unreachable`
-# (measured 2026-10-07). Envoy answers the same moment with a 500.
+# (measured 2026-10-07). Agent Router answers the same moment with a 500.
 #
 # WHY:            proves the MCP gateway end to end: an agent is given /mcp on 24000 and no
 #                 other address, and still calls a tool on a server it never saw

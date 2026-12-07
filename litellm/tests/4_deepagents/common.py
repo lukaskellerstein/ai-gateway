@@ -196,7 +196,7 @@ def gateway_mcp_server() -> Iterator[None]:
     """Run `mcp_server.py` over HTTP, on the port the GATEWAY expects, for one scenario.
 
     THE AGENT IS NEVER TOLD THIS PORT. The gateway's own config points at it — an
-    `mcp_servers` entry on LiteLLM, an `MCPRoute` on Envoy — and the agent gets only
+    `mcp_servers` entry on LiteLLM, an `MCPRoute` on Agent Router — and the agent gets only
     `MCP_URL`, so a scenario that passes made its calls THROUGH the gateway.
 
     A PORT THAT IS ALREADY TAKEN FAILS LOUDLY, rather than testing a server some

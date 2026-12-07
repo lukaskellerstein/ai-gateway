@@ -39,11 +39,11 @@
 # 17 aliases in /v1/models, and the local Qwen calls logged at exactly their prices;
 # 23 on 2026-10-08 after tei.yaml joined, 22 once the Unsloth sidecar went the same day.
 #
-# ../envoy HAS ITS OWN all.yaml AND IT IS NOT THIS SHAPE. Envoy's config is
+# ../agent-router HAS ITS OWN all.yaml AND IT IS NOT THIS SHAPE. Agent Router's config is
 # Kubernetes custom resources and `aigw run` takes one file with no include
 # mechanism at all, so that file COPIES its seven engine files. An alias is
-# therefore three edits: here-or-the-engine-file, envoy/config/<engine>.yaml, and
-# envoy/config/all.yaml. Nothing checks that you did all three.
+# therefore three edits: here-or-the-engine-file, agent-router/config/<engine>.yaml, and
+# agent-router/config/all.yaml. Nothing checks that you did all three.
 include:
   - settings.yaml
   - lms.yaml

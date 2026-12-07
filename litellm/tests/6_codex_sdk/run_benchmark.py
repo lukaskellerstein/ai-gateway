@@ -31,7 +31,7 @@ its command: milliseconds for a `cat`.
 
 NO DELTA, NO FIRST TOKEN. Through LiteLLM Codex surfaces no delta at all: LiteLLM's
 Responses stream opens the reasoning item without its `summary` field and never opens
-the message item, while Envoy passes LMStudio's own stream through and both kinds
+the message item, while Agent Router passes LMStudio's own stream through and both kinds
 arrive (`lms-gemma4-26b`, 2026-09-30). First token and decode speed are then `—`, and
 RESULTS.md says why.
 
@@ -148,7 +148,7 @@ def notes(sessions: list[Session]) -> tuple[str, ...]:
     found = [
         "**Cached** is Codex's `cachedInputTokens`, a required integer: a gateway that sends "
         "no cache count reads as **0**, so a 0 here can mean *not reported*. LiteLLM's "
-        "`/v1/responses` sends none for LMStudio; Envoy passes LMStudio's own count through "
+        "`/v1/responses` sends none for LMStudio; Agent Router passes LMStudio's own count through "
         "(2026-09-30).",
         "**One row per model request**, from Codex's `thread/tokenUsage/updated`. Its time "
         "runs to that event, which follows the shell command the request asked for — "

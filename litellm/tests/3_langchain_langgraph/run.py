@@ -106,7 +106,7 @@ def build_model(alias: str) -> ChatOpenAI:
     """The one place the gateway is named. Everything else is ordinary LangChain.
 
     `max_tokens` comes from settings.py: it is None on LiteLLM, whose routes
-    store their own ceiling, and 2048 on Envoy, which stores none. `max_retries=0`
+    store their own ceiling, and 2048 on Agent Router, which stores none. `max_retries=0`
     because a silent retry hides the failure this file exists to find, and the
     timeout matches the 3600 s on every local route.
     """
@@ -237,7 +237,7 @@ def gateway_mcp_server() -> Iterator[None]:
     """Run `mcp_server.py` over HTTP, on the port the GATEWAY expects, for demo 3.
 
     THE AGENT IS NEVER TOLD THIS PORT. The gateway's own config points at it — an
-    `mcp_servers` entry on LiteLLM, an `MCPRoute` on Envoy — and the agent gets only
+    `mcp_servers` entry on LiteLLM, an `MCPRoute` on Agent Router — and the agent gets only
     `MCP_URL`, so a demo that passes made its calls THROUGH the gateway.
 
     A PORT THAT IS ALREADY TAKEN FAILS LOUDLY, rather than testing a server some

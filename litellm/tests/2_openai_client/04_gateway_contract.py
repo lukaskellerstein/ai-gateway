@@ -10,8 +10,8 @@ thing a caller has to get right and none of them is visible in a response body.
     lists_models           GET /models answers 200 exactly when True
     echoes_alias           response.model is the alias sent exactly when True
     exposes_route_limits   /model/info answers 200 exactly when True
-    loopback_only          this machine's network address refuses the port
-                           exactly when True
+    loopback_only          this machine's network address refuses every port
+                           in PUBLISHED_PORTS exactly when True
 
 A `False` is checked as hard as a `True`: an absence nobody checks is an absence
 somebody eventually assumes away. The two gateways in this repo agree on TWO of the
@@ -21,7 +21,7 @@ which, with the measurement behind it.
 THE LAST ROW IS THE ONE THAT COSTS PEOPLE AN AFTERNOON. A gateway that stores a
 `max_tokens` per route bounds a caller who sends none; one that stores nothing lets
 the reply run. One "count to 3000" prompt with no ceiling stopped at 4095 completion
-tokens on LiteLLM's stored 4096 and ran to 13946 on Envoy (2026-09-04, `lms-gemma4-e4b`).
+tokens on LiteLLM's stored 4096 and ran to 13946 on Agent Router (2026-09-04, `lms-gemma4-e4b`).
 Where nothing is stored, `body_extras` in settings.py carries the ceiling.
 
 AN EXPLICIT CEILING IS HONOURED NORMALLY — including the trap where a reasoning
@@ -43,10 +43,10 @@ import json
 import socket
 import sys
 import urllib.error
-import urllib.parse
 import urllib.request
 
 from common import Gateway, check, client_for, run
+from settings import PUBLISHED_PORTS
 
 # Small on purpose. This script asserts SHAPES — status codes, which string comes
 # back in `model`, whether a ceiling truncates — so it never needs a long reply,
@@ -184,25 +184,28 @@ def _network_address() -> str | None:
 def check_loopback_only(gateway: Gateway, _model: str) -> str:
     """Can another machine reach the gateway, or only this one?
 
-    The port is tried on this machine's NETWORK address, which is what another
-    machine would call. Compose decides it: `"24000:4000"` publishes on every
-    interface, `"127.0.0.1:24000:4000"` on this machine only. A machine with no
-    network address has nothing to reach from outside, and the row says so.
+    Every port compose publishes is tried on this machine's NETWORK address, which
+    is what another machine would call — the API port and any other: an admin port,
+    a dashboard. Compose decides it: `"24000:4000"` publishes on every interface,
+    `"127.0.0.1:24000:4000"` on this machine only. A machine with no network
+    address has nothing to reach from outside, and the row says so.
     """
-    port = urllib.parse.urlsplit(gateway.base_url).port
     address = _network_address()
-    if address is None or port is None:
+    if address is None:
         return "not tried: this machine has no network address"
-    with socket.socket() as probe:
-        probe.settimeout(3)
-        reachable = probe.connect_ex((address, port)) == 0
-    check(
-        (not reachable) == gateway.loopback_only,
-        f"settings.py declares loopback_only={gateway.loopback_only}, but {address}:{port} "
-        f"{'ACCEPTED' if reachable else 'refused'} a connection. Another machine on this "
-        "network calls that address — see `ports:` in ../../compose.yml.",
-    )
-    return f"{address}:{port} -> {'open' if reachable else 'refused'}"
+    results = []
+    for port in PUBLISHED_PORTS:
+        with socket.socket() as probe:
+            probe.settimeout(3)
+            reachable = probe.connect_ex((address, port)) == 0
+        check(
+            (not reachable) == gateway.loopback_only,
+            f"settings.py declares loopback_only={gateway.loopback_only}, but {address}:{port} "
+            f"{'ACCEPTED' if reachable else 'refused'} a connection. Another machine on this "
+            "network calls that address — see `ports:` in ../../compose.yml.",
+        )
+        results.append(f"{port} {'open' if reachable else 'refused'}")
+    return f"{address}: {', '.join(results)}"
 
 
 def check_low_ceiling_truncates(gateway: Gateway, model: str) -> str:

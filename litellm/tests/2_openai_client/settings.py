@@ -1,7 +1,7 @@
 """How this folder calls the gateway — THE ONE FILE TO EDIT WHEN YOU COPY IT. LITELLM.
 
 Every other file in this folder is byte-identical to the same folder in
-../../../envoy/tests, and none of them names a port, a key or a model. They read
+../../../agent-router/tests, and none of them names a port, a key or a model. They read
 this file. So to use this folder in another project: copy it, edit this file.
 
 It also carries this gateway's CALLING CONTRACT, which `04_gateway_contract.py`
@@ -21,6 +21,11 @@ NAME = "litellm"
 # gateway and going green.
 ROOT_URL = "http://localhost:24000"
 BASE_URL = f"{ROOT_URL}/v1"
+
+# EVERY PORT ../../compose.yml PUBLISHES, so 04_gateway_contract.py can prove each one
+# refuses this machine's network address. LiteLLM publishes one; its postgres
+# publishes none. A port added to compose.yml and not here is a port nothing checks.
+PUBLISHED_PORTS = (24000,)
 
 # What run_all.py probes before five scripts fail the same way. LiteLLM's /health
 # needs the master key; /health/liveliness does not, and only asks "is it answering".
@@ -45,9 +50,14 @@ RERANK_MODEL = os.environ.get("AI_GATEWAY_RERANK_MODEL") or "tei-bge-reranker-m3
 # TEI's own `texts` on the way upstream.
 RERANK_URL = f"{BASE_URL}/rerank"
 
+# The alias run_decisions.py asks, and it BILLS. LiteLLM's /v1/decisions knows OpenAI,
+# OpenRouter, TypeSafe and a few more, but no local engine (`Unknown Decisions provider
+# 'lm_studio'`, 2026-12-06). One short call. Not in run_all.py for that reason.
+DECISIONS_MODEL = os.environ.get("AI_GATEWAY_DECISIONS_MODEL") or "openai-gpt6-luna"
+
 # SEND THE THINKING LEVEL EVERY TIME. Qwen 3.8's template defaults to `xhigh`, where one
 # agent step took 693 s and answered nothing (2026-09-30); LiteLLM stores `medium` on
-# its Qwen routes, Envoy stores nothing, so a caller that sends the level gets the same
+# its Qwen routes, Agent Router stores nothing, so a caller that sends the level gets the same
 # answer on both. Gemma ignores it. An empty AI_GATEWAY_REASONING_EFFORT sends none.
 REASONING_EFFORT = os.environ.get("AI_GATEWAY_REASONING_EFFORT", "medium") or None
 
@@ -71,7 +81,7 @@ def body_extras(alias: str) -> dict:
 
 # THIS GATEWAY'S CALLING CONTRACT — what a caller has to get right and cannot see in
 # a response body. `04_gateway_contract.py` checks each line against the running
-# gateway, so a failure reads "the table says X and the gateway did Y". The Envoy
+# gateway, so a failure reads "the table says X and the gateway did Y". The Agent Router
 # copy of this file declares its own, and only `lists_models` matches. Verified
 # 2026-09-03 with `lms-gemma4-e4b` unless dated otherwise.
 CONTRACT = {
@@ -88,7 +98,7 @@ CONTRACT = {
     # /model/info reports each route's stored `max_tokens` and `max_input_tokens`.
     # THE ONE A CALLER FEELS MOST, and why `body_extras` sends no ceiling: one "count
     # to 3000" prompt with NO `max_tokens` stopped at 4095 completion tokens,
-    # finish_reason "length" — the route's stored 4096. Envoy, storing none, ran the
+    # finish_reason "length" — the route's stored 4096. Agent Router, storing none, ran the
     # same prompt to 13946 (2026-09-04).
     "exposes_route_limits": True,
     # The level a Qwen 3.8 route runs at when a caller sends NONE. Both Qwen routes

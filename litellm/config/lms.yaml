@@ -191,9 +191,9 @@ model_list:
       #             Codex 01-03 green.
       # GUARDED BY: tests/2_openai_client/05_reasoning_effort.py --model lms-qwen38-27b — its
       #             no-level call must match `Gateway.default_effort`
-      # TRIED AND REJECTED: nothing on Envoy — aigw cannot add a body field
-      #             (envoyproxy/ai-gateway#1985), so a Qwen caller there who sends no level
-      #             still gets `xhigh`. Envoy's `Gateway.default_effort` is None and says so.
+      # TRIED AND REJECTED: nothing on Agent Router — aigw cannot add a body field
+      #             (theagentrouter/agent-router#1985), so a Qwen caller there who sends no level
+      #             still gets `xhigh`. Agent Router's `Gateway.default_effort` is None and says so.
       reasoning_effort: medium
     model_info:
       max_input_tokens: 253952            # 262144 − the 8192 output reserve

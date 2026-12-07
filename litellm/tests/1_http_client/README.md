@@ -42,7 +42,7 @@ is not true of the two sibling gateways.
 The body spreads `body_extras()` from [`settings.py`](settings.py), which carries only
 the thinking level on this gateway. LiteLLM stores a `max_tokens` on the route and every
 local route in `../../config/` carries one, so a caller who sends none still gets a
-bounded reply. The Envoy copy of this folder sends `max_tokens: 8192` instead,
+bounded reply. The Agent Router copy of this folder sends `max_tokens: 8192` instead,
 because that gateway stores no default — the same script, one honest difference.
 
 ## Streaming, without a library
@@ -58,7 +58,7 @@ data: [DONE]
 Two things the loop has to survive, both found by running this same file against
 every gateway this repo has had:
 
-- **`choices` can be empty.** Envoy's last frame carries token usage and no choice
+- **`choices` can be empty.** Agent Router's last frame carries token usage and no choice
   at all, so `frame["choices"][0]` is an `IndexError` on a perfectly correct
   stream.
 - **A frame can carry an `error` instead of a `delta`.** The HTTP status was 200
@@ -69,7 +69,7 @@ every gateway this repo has had:
   missing. Keep the check: it costs two lines and it is the difference between
   "this gateway cannot stream" and "the reply was empty".
 
-Streaming works here and on Envoy, with the identical script.
+Streaming works here and on Agent Router, with the identical script.
 
 ## Copy this folder
 

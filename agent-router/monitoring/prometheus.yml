@@ -1,0 +1,33 @@
+# Prometheus for the usage view. Mounted by ../compose.yml; the UI is on
+# http://localhost:26070 (loopback only).
+#
+# ONE TARGET: the aigw admin server, port 1064 INSIDE the compose network, reached by
+# its service name. It is the same /metrics that the host sees on 26064. The metric
+# names are OpenTelemetry's GenAI conventions with dots made underscores:
+#
+#   gen_ai_client_token_usage_sum{gen_ai_token_type, gen_ai_original_model, project, …}
+#   gen_ai_server_request_duration_seconds_*      requests and how long they took
+#   gen_ai_server_time_to_first_token_seconds_*   streaming only
+#
+# `project` is the caller's `x-project` header, turned into a label by
+# OTEL_AIGW_METRICS_REQUEST_HEADER_ATTRIBUTES in ../compose.yml.
+#
+# THE GATEWAY'S COUNTERS RESET WHEN ITS CONTAINER RESTARTS. Prometheus sees the drop
+# and `increase()` counts across it, which is why the two per-project panels use
+# `increase()`. Upstream's own "Total" stats read the raw counter, so they start
+# again from zero after a restart; their history is still here.
+#
+# AND `increase()` ALONE DROPS A NEW PROJECT'S FIRST REQUEST. aigw creates a series
+# on its first request, so the first scrape already holds those tokens and there is
+# no earlier sample to subtract (measured 2026-12-06: five new projects read 0). The
+# panels add `max_over_time()` for a series born inside the range, which started at
+# zero. Created timestamps would be the clean cure and do not work here:
+# `--enable-feature=created-timestamp-zero-ingestion` with the protobuf protocol
+# still read 0 — aigw's exporter sends none.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: agent-router
+    static_configs:
+      - targets: ["agent-router:1064"]

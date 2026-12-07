@@ -38,13 +38,13 @@ model that invents an answer instead of using the feature fails.
 over HTTP on the port the gateway's config names — `MCP_SERVER_PORT` in
 `settings.py` — and gives the agent nothing but `MCP_URL`. The tools arrive renamed,
 `bench_hardware-bench_serial` on LiteLLM and `bench-hardware__bench_serial` on
-Envoy, and `08` asserts the renamed name, so a tool that reached the agent any other
+Agent Router, and `08` asserts the renamed name, so a tool that reached the agent any other
 way fails.
 
 ## Copying this folder, and measuring it
 
 **`settings.py` is the one file to edit when you copy this folder.** Everything else
-is byte-identical to `../../../envoy/tests/5_claude_agent_sdk/` and reads it: the
+is byte-identical to `../../../agent-router/tests/5_claude_agent_sdk/` and reads it: the
 base URL, the key, which alias carries the Anthropic protocol, and `CLI_ENVIRONMENT`
 — what the `claude` CLI is started with. Two of those keep a local engine's prompt
 cache working, `CLAUDE_CODE_TOTAL_TOKENS_REMINDER=off` and
@@ -70,14 +70,14 @@ worked around**, because LiteLLM carries an agent conversation on the ordinary
 route: a multi-turn request carrying a `thinking` block returned 200 on plain
 `unsloth-gemma4-e4b` (verified 2026-09-04).
 
-Envoy cannot. It translates Anthropic → OpenAI onto the engine's OpenAI schema
+Agent Router cannot. It translates Anthropic → OpenAI onto the engine's OpenAI schema
 and passes the reply's own `thinking` blocks into the OpenAI body, where a
 `content` part may only be `text` or `image_url` — so the engine answers
 `400 messages.N.content.str` on turn two. Its folder therefore resolves a second,
 `Anthropic`-schema alias called `<alias>-anthropic` and refuses to run without
-one. See `../../../envoy/tests/5_claude_agent_sdk/README.md`.
+one. See `../../../agent-router/tests/5_claude_agent_sdk/README.md`.
 
-**That is the strongest argument this repo has for LiteLLM**, and it costs Envoy
+**That is the strongest argument this repo has for LiteLLM**, and it costs Agent Router
 two extra rules per engine rather than a feature.
 
 ## Reasoning reaches the caller here, after one config line
@@ -123,7 +123,7 @@ whole story, including why the two closed upstream issues were not the cure.
 ```
 
 **Every file but `settings.py` is byte-identical to
-`../../../envoy/tests/5_claude_agent_sdk/`.** Porting the folder to a third
+`../../../agent-router/tests/5_claude_agent_sdk/`.** Porting the folder to a third
 gateway is a copy plus one new `settings.py`.
 
 ## Requirements

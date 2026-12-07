@@ -3,7 +3,7 @@
 # Works with both `podman compose up -d` and `docker compose up -d`.
 #
 # Run it from THIS directory. Nothing above it is read, and nothing here reads
-# ../envoy. That is the whole point: delete a sibling folder and this keeps
+# ../agent-router. That is the whole point: delete a sibling folder and this keeps
 # working — which is exactly what happened to ../mlflow on 2026-09-04.
 #
 #   cd litellm && podman compose up -d
@@ -27,7 +27,7 @@
 # word brought up postgres alone is gone with the profiles.
 #
 # EACH GATEWAY IS ITS OWN PROJECT AND ITS OWN .env, so this one can serve `lms`
-# while ../envoy serves `ollama`. That is now allowed. It also means nothing
+# while ../agent-router serves `ollama`. That is now allowed. It also means nothing
 # checks that the same alias answers on both — the check that used to do it went
 # with the shared tests/.
 #
@@ -45,7 +45,7 @@
 # LiteLLM migrates a fresh schema, and every key other projects on this laptop
 # hold stops working. Nothing errors; it just comes up empty.
 #
-# The sibling project uses `ai-gateway-envoy`, so containers stay distinguishable
+# The sibling project uses `ai-gateway-agent-router`, so containers stay distinguishable
 # and both can run at once.
 # ---------------------------------------------------------------------------
 name: ai-gateway

@@ -89,7 +89,7 @@ def reasoning_baseline(model: str) -> int:
     `/v1/chat/completions` as well, measured 2026-09-05, 2 runs out of 2 — and a
     flat declaration reported that as a gateway bug.
 
-    `-anthropic` is stripped because Envoy's pass-through alias exists only on the
+    `-anthropic` is stripped because Agent Router's pass-through alias exists only on the
     Anthropic surface; the OpenAI route serves the plain name. `body_extras()`
     carries whatever ceiling and level this gateway needs, under whatever name the
     upstream accepts.
@@ -227,7 +227,7 @@ def gateway_mcp_server() -> Iterator[None]:
     """Run `mcp_server.py` over HTTP, on the port the GATEWAY expects, for one scenario.
 
     THE AGENT IS NEVER TOLD THIS PORT. The gateway's own config points at it — an
-    `mcp_servers` entry on LiteLLM, an `MCPRoute` on Envoy — and the agent gets only
+    `mcp_servers` entry on LiteLLM, an `MCPRoute` on Agent Router — and the agent gets only
     `MCP_URL`, so a scenario that passes made its calls THROUGH the gateway.
 
     A PORT THAT IS ALREADY TAKEN FAILS LOUDLY, rather than testing a server some

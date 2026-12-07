@@ -29,16 +29,29 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
 
 - **TWO STANDALONE COMPOSE PROJECTS, AND NOTHING AT THE ROOT.** There is no root
   `compose.yml`, no root `.env` and no root `tests/`. You start a gateway by entering its
-  folder. Split 2026-09-03; `envoy/` added 2026-09-04:
+  folder. Split 2026-09-03; the second added 2026-09-04 as `envoy/`, renamed 2026-12-06:
 
   | Folder | Project name | Port | Services |
   |:--|:--|:--|:--|
   | `litellm/` | **`ai-gateway`** | 24000 | `postgres`, `litellm`, and `tei` — a provider, no container |
-  | `envoy/` | `ai-gateway-envoy` | 26000, 26064 | `envoy` — **one container, no database** — and `tei`, a provider |
+  | `agent-router/` | `ai-gateway-agent-router` | 26000, 26064, 26070, 26080 | `agent-router` — **one gateway container, no database** — `prometheus` and `grafana`, which only read it, and `tei`, a provider |
 
-  Only `litellm/` runs a postgres, and it does not publish a port. `envoy/` is `aigw run`,
-  Envoy AI Gateway's standalone mode: a real Envoy data plane from one config file, no
+  Only `litellm/` runs a postgres, and it does not publish a port. `agent-router/` is `aigw run`,
+  Agent Router's standalone mode: a real Envoy data plane from one config file, no
   Kubernetes, no build step.
+
+  **AGENT ROUTER IS THE ENVOY AI GATEWAY, RENAMED UPSTREAM ON 2026-09-10, AND THE FOLDER WAS
+  `envoy/` UNTIL 2026-12-06.** Only the GitHub repo moved (`envoyproxy/ai-gateway` →
+  `theagentrouter/agent-router`); the image `envoyproxy/ai-gateway-cli`, the `aigw` CLI, the API
+  group `aigateway.envoyproxy.io` and the CRDs kept their names, so the rename was a `git mv`
+  and no config changed. Same ports, so no caller changed. **The user chose Agent Router over
+  agentgateway on 2026-12-06** — battle-tested (an Envoy data plane, v1.0 API stability) over
+  features. agentgateway was measured the same day and has more (a UI, caller keys, budgets);
+  **do not propose it again.** "Envoy" in this repo now means the proxy itself, or Envoy Gateway.
+  **The image is pinned to `v1.3.0`**: `:latest` was a v1.4.0 development build on 2026-12-06.
+  **`x-project: <name>` is the usage view**: `OTEL_AIGW_METRICS_REQUEST_HEADER_ATTRIBUTES`
+  turns the header into a `project` label on every `gen_ai_*` metric, Prometheus (26070) keeps
+  it, Grafana (26080, no login) sums it. A label, not authentication; tokens, not money.
 
   **A THIRD PROJECT, `mlflow/` ON 25000, WAS DELETED ON 2026-09-04.** It lost on every
   contract row and carried all the Python in the repo; the root `README.md` § What was removed
@@ -58,7 +71,7 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   **27001** (`tei-bge-reranker-m3`). **`podman compose up` STARTS THEM**: each `compose.yml`
   has a service `tei` that is a Compose PROVIDER, not a container — Docker Compose v5.3.1
   behind `podman compose` runs `../tei/tei.sh` ON THE HOST. LiteLLM asks for both models,
-  Envoy for the embedder alone; a config naming no TEI alias (`lms`, …) starts nothing; `down`
+  Agent Router for the embedder alone; a config naming no TEI alias (`lms`, …) starts nothing; `down`
   stops a model once no gateway that asked for it is left (state in `/tmp/ai-gateway-tei/`).
   Measured 2026-10-08, and three things in it bite: **`restart`, `start` and a container's
   restart after a reboot do NOT call the provider** — the gateway is back and TEI is not, so
@@ -77,7 +90,7 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   | Variable | Values | Default | Picks | In |
   |:--|:--|:--|:--|:--|
   | `GATEWAY_ENGINE` | `all`, `lms`, `unsloth`, `ollama`, `tei`, `openrouter`, `openai`, `cerebras` | **`all`** | which engines | both |
-  | `AIGW_DEBUG` | `false`, `true` — **never empty** | `false` | per-request logging | `envoy/` |
+  | `AIGW_DEBUG` | `false`, `true` — **never empty** | `false` | per-request logging | `agent-router/` |
 
 - **THE TWO PROJECTS CAN SERVE DIFFERENT ENGINES, and nothing notices.** Each has its own
   `.env` and its own `GATEWAY_ENGINE`. Before the split one word drove both and they could
@@ -90,13 +103,13 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   trap it carried is worth remembering for any future generated config: compose built the
   filename from `${GATEWAY_DISCOVERY:+discovered-}`, so **`GATEWAY_DISCOVERY=off` switched it
   ON**, and a paid engine refused to write the file compose had already named. Root `README.md`
-  § What was removed has the reasoning. **`envoy/` never had it** — its config would need
+  § What was removed has the reasoning. **`agent-router/` never had it** — its config would need
   another renderer and the aigw image is distroless with no Python to run one in.
 - **`all` IS THE DEFAULT AND SERVES EVERY ENGINE AT ONCE** (since 2026-09-06). `GATEWAY_ENGINE`
   names ONE FILE — `<project>/config/<word>.yaml` — and `all.yaml` is a real file, not a list
-  you write. LiteLLM's is **eight `include:` lines that copy nothing**; Envoy's **COPIES the seven
-  engine files**, because `aigw run` takes one path and Envoy has no `include:` mechanism
-  (checked against `aigw run --help`, 2026-09-06). LiteLLM serves 23 aliases on `all`, Envoy 37
+  you write. LiteLLM's is **eight `include:` lines that copy nothing**; Agent Router's **COPIES the seven
+  engine files**, because `aigw run` takes one path and Agent Router has no `include:` mechanism
+  (checked against `aigw run --help`, 2026-09-06). LiteLLM serves 23 aliases on `all`, Agent Router 37
   route rules (Cerebras added 2026-09-28, Qwen 3.8 on three more engines 2026-09-29, Gemma 4
   12B on `lms` and `unsloth` 2026-10-03, `unsloth-gemma4-26b-fast` 2026-10-04, TEI 2026-10-08,
   GPT 6 in place of `openai-gpt54-mini` 2026-11-04 — **OpenAI aliases are GPT 6 or newer
@@ -104,17 +117,17 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
 - **`GATEWAY_ENGINE` NAMES ANY FILE IN `config/`, AND TWO OF THEM ARE GITIGNORED.**
   `<project>/config/lukas.yaml` is the user's PERSONAL config — every chat and embedding model
   downloaded in LMStudio and Unsloth Studio on this laptop, built 2026-09-08. **52 aliases on
-  LiteLLM, 65 route rules on Envoy** (seven `AIGatewayRoute`s, 15-alias cap; `lms-1`,
+  LiteLLM, 65 route rules on Agent Router** (seven `AIGatewayRoute`s, 15-alias cap; `lms-1`,
   `unsloth-1` and `unsloth-2` are full; TEI's own since 2026-10-08, OpenAI's since
   2026-11-04). No Ollama, no OpenRouter, and none of Unsloth's four image models. **SINCE 2026-11-04 IT CAN SPEND MONEY** —
   it carries the three `openai-*` aliases, asked for — and a chat route that could not work was
   never written. **YOU WILL BE ASKED TO ADD MODELS TO IT**
   ("I downloaded a new model in unsloth"): that is TWO edits, `litellm/config/lukas.yaml` and
-  `envoy/config/lukas.yaml`, and on Envoy the new rule must go in a route with room. Both files
+  `agent-router/config/lukas.yaml`, and on Agent Router the new rule must go in a route with room. Both files
   are in `.gitignore` and **must never be committed** — they describe one disk. LiteLLM's
   includes `settings.yaml`, `lms.yaml`, `unsloth.yaml`, `tei.yaml` and `openai.yaml`, so the
   short names keep answering;
-  Envoy's copies those rules, as `all.yaml` does. **A SECOND QUANT OF A REPO UNSLOTH ALREADY
+  Agent Router's copies those rules, as `all.yaml` does. **A SECOND QUANT OF A REPO UNSLOTH ALREADY
   SERVES CHANGES WHAT A BARE NAME LOADS** (2026-10-02): Unsloth picks the first quant on disk in
   its `GGUF_QUANT_PREFERENCE`, which starts at `UD-Q4_K_XL`, so downloading that file moved
   `unsloth-qwen38-27b` from Q8 to Q4 for every caller. Pin a quant with `repo:QUANT` in the
@@ -132,10 +145,10 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   Either gateway folder can still be deleted whole; deleting `tei/` makes `up` exit 1 in both
   while each gateway still serves everything but its `tei-*` aliases. Do not take the
   exception as licence for a second shared file.
-- **ENVOY'S OWN TRAPS, all measured 2026-09-04 unless dated otherwise:**
+- **AGENT ROUTER'S OWN TRAPS, all measured 2026-09-04 unless dated otherwise:**
   - **AN `AIGatewayRoute` HOLDS AT MOST 15 ALIASES** (measured 2026-09-06). It becomes a Gateway
     API `HTTPRoute`, whose `spec.rules` the CRD caps at **16 items**, and aigw adds one of its
-    own. `envoy/config/all.yaml` therefore carries SIX routes — `aigw-run-<engine>` — all
+    own. `agent-router/config/all.yaml` therefore carries SEVEN routes — `aigw-run-<engine>` — all
     attached to the same `Gateway`, not one merged route. A single route with all 20 rules
     crash-looped aigw before it served anything: `HTTPRoute "aigw-run" is invalid: spec.rules:
     Too many: 21: must have at most 16 items`. **The ceiling is per route, not per file.**
@@ -148,11 +161,29 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
     prompt/response dump.
   - **`compose exec` cannot work** — distroless, no shell. Use `compose logs`.
   - The config mounts at `/etc/aigw`, never `/app`: `/app` IS the binary.
+  - **NO CALLER KEYS, NO BUDGETS, IN STANDALONE MODE — BOTH TRIED ON v1.3.0 (2026-12-06).** A
+    `SecurityPolicy` with `apiKeyAuth` turns EVERY route into a 500, keys or not: `aigw run`
+    keeps user `Secret`s from Envoy Gateway (theagentrouter/agent-router#3016, open). A
+    `BackendTrafficPolicy` with a global rate limit makes Envoy NEVER START, silently — 26064
+    still says `OK`. `QuotaPolicy` is not translated at all. A `jwt` `SecurityPolicy` with an
+    inline JWKS DOES work, and is not wired in.
+  - **`increase()` DROPS A NEW SERIES' FIRST REQUEST** (2026-12-06). aigw creates a series on
+    its first request, so Prometheus first sees it already counted; every new project read 0.
+    The two panels by project add `max_over_time()` for a series born in the range. Created
+    timestamps would be the cure and aigw sends none.
+  - **Grafana does not see a dashboard JSON edited on the Mac until `podman compose restart
+    grafana`** — the Podman mount does not pass the change (2026-12-06).
+  - **`/v1/decisions` reaches OpenAI and Azure OpenAI only** (v1.3.0). TypeSafe's Jev through
+    OpenRouter cannot work: OpenRouter wants Jev's own body and the parser rejects it.
+    `run_decisions.py` in `2_openai_client` makes one paid call; `run_all.py` never runs it.
+  - **The native `aigw` v1.3.0 binary binds 26000 AND the admin port on EVERY interface**
+    (fixed on main 2026-12-01, unreleased). The container is safe — compose publishes on
+    `127.0.0.1`. Do not document a native run before v1.4.0.
 - **AN ALIAS IS THREE EDITS SINCE 2026-09-06, AND NOTHING CHECKS THAT YOU DID ALL THREE.**
-  `litellm/config/<engine>.yaml`, `envoy/config/<engine>.yaml`, **and
-  `envoy/config/all.yaml`** — which copies the engine files because `aigw run` reads one path
-  and Envoy has no `include:`. LiteLLM's `all.yaml` needs no edit: it includes the engine files,
-  so an alias added there appears in `all` by itself. Miss the Envoy copy and the name answers
+  `litellm/config/<engine>.yaml`, `agent-router/config/<engine>.yaml`, **and
+  `agent-router/config/all.yaml`** — which copies the engine files because `aigw run` reads one path
+  and Agent Router has no `include:`. LiteLLM's `all.yaml` needs no edit: it includes the engine files,
+  so an alias added there appears in `all` by itself. Miss the Agent Router copy and the name answers
   when `.env` names its engine and 404s on the default config, with nothing in any log to say
   why. The shared test suite that used to catch cross-gateway drift went with the split. Do not
   "fix" this by making one project read another's files, or by generating one of them.
@@ -171,7 +202,9 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   ceilings still trip. Anything summing `/spend/logs` must say whether it reports money
   billed or the cost of the same workload in the cloud.
 - **NO CODE AT ALL OUTSIDE `tests/`, `benchmark/` AND `tei/tei.sh`, since 2026-09-06.** Two `compose.yml`,
-  nine YAML in `litellm/config/`, eight YAML in `envoy/config/`, one shell script in `tei/`,
+  nine YAML in `litellm/config/`, eight YAML in `agent-router/config/`, four files in
+  `agent-router/monitoring/` (Prometheus' scrape config, Grafana's data source and dashboard
+  provider, and upstream's dashboard JSON with two panels added), one shell script in `tei/`,
   five `README.md`. Every image is
   stock and there is no build step. Deleting `mlflow/` removed about 1200 lines of Python on
   2026-09-04 and removing `discover/` took the last 561 on 2026-09-06.
@@ -183,7 +216,7 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   no `uv sync` step. `tests/run_all.py` runs all seven. **EACH FOLDER IS A COPY-THIS EXAMPLE
   SINCE 2026-09-30**: its own `settings.py` holds the URL, the key, the default alias, the
   thinking level and every client setting that matters for cache and speed, and it is the ONE
-  file that differs between `litellm/` and `envoy/`. Nothing is shared between folders —
+  file that differs between `litellm/` and `agent-router/`. Nothing is shared between folders —
   `tests/gateway.py` went because a folder importing `../gateway.py` cannot be copied alone.
   **Each folder also has a `run_benchmark.py`**: the same three-turn task in all fourteen
   (its shared part, below a banner, is byte-identical everywhere), one session per model,
@@ -196,9 +229,9 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   two probe-only folders to prove it. Those went with the folder. **A gateway that cannot do
   something gets a script that proves it, never a shim that fakes it** — the rule stands even
   though nothing here needs it now.
-- **ENVOY'S ANTHROPIC ROUTE NEEDS A PASS-THROUGH ALIAS, AND THE REASON IS THE ENGINE**
+- **AGENT ROUTER'S ANTHROPIC ROUTE NEEDS A PASS-THROUGH ALIAS, AND THE REASON IS THE ENGINE**
   (measured 2026-09-04). `/anthropic/v1/messages` on a plain alias TRANSLATES Anthropic →
-  OpenAI, and passes the reply's own `thinking` blocks — which Envoy builds out of the
+  OpenAI, and passes the reply's own `thinking` blocks — which Agent Router builds out of the
   engine's `reasoning_content` — straight into the OpenAI body. An OpenAI `content` part may
   only be `text` or `image_url`, so the ENGINE answers `400 messages.N.content.str`. The
   identical error comes back from Unsloth on 8888 with NO GATEWAY in the path, and from
@@ -209,11 +242,11 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   nothing is mangled. The `openai-*-anthropic` and `cerebras-qwen38-27b-anthropic` rules EXIST
   BUT ARE NOT THIS — neither vendor serves `/v1/messages`, so those rules point at the plain
   `OpenAI`-schema backend and still translate. **Sixteen `-anthropic` rules in all, one per chat
-  alias**, which is why `envoy/config/all.yaml` has 37 and not 21. `tests/5_claude_agent_sdk`
+  alias**, which is why `agent-router/config/all.yaml` has 37 and not 21. `tests/5_claude_agent_sdk`
   RESOLVES THAT ALIAS AND REFUSES TO RUN WITHOUT IT.
   **`MAX_THINKING_TOKENS=0` IS NO LONGER NEEDED** — it existed for `400 thinking.type` from
   the same translator, and the pass-through path accepts the field as sent.
-- **LITELLM CARRIES REASONING ON ITS OPENAI ROUTES AND DROPS IT ON `/v1/messages`; ENVOY
+- **LITELLM CARRIES REASONING ON ITS OPENAI ROUTES AND DROPS IT ON `/v1/messages`; AGENT ROUTER
   CARRIES IT ON BOTH** (measured 2026-09-04, same engine, same prompt). LiteLLM's
   `/v1/chat/completions` returned 1606 characters of `reasoning_content`; the same request
   through its Anthropic adapter came back as a text block and nothing else, 8 runs in 8.
@@ -221,7 +254,7 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   adapter checks only `thinking_blocks` and never falls back to `reasoning_content`.
   `supports_reasoning: true`, `merge_reasoning_content_in_choices: true` and a generous
   `max_tokens`/`budget_tokens` were all tried and none fixes it. **It only bites the Claude
-  Agent SDK**, which speaks no other route. Envoy's `-anthropic` alias does not translate, so
+  Agent SDK**, which speaks no other route. Agent Router's `-anthropic` alias does not translate, so
   the engine's own thinking block arrives whole on all three local engines. Both folders'
   `07_thinking.py` DECLARE this as `THINKING_REACHES_CLIENT` and assert it.
 - **LITELLM DROPS `reasoning_effort` ON QWEN 3.8 UNLESS THE ALIAS ALLOWS IT, AND THE
@@ -232,14 +265,14 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   `unsloth-qwen38-27b`, **and on the same entries in the personal `lukas.yaml`**. The
   proof is the prompt size, because Qwen's template writes the level into the system
   prompt: 62 tokens at `xhigh`, 24 at `medium`. `2_openai_client/05_reasoning_effort.py`
-  goes red without it. Envoy passes the field untouched. **AND THE LINE BREAKS CODEX ON
+  goes red without it. Agent Router passes the field untouched. **AND THE LINE BREAKS CODEX ON
   `lm_studio/`**: LiteLLM makes `/v1/responses` a chat call and passes Codex's
   `{effort, summary}` as a whole object, which LMStudio answers with a 400. So
   `lms-qwen38-27b` is the ONE `lms-*` alias on `openai/` — native `/v1/responses` — and must
   stay there while it carries the line. **Both routes also store `reasoning_effort: medium`**
   (2026-09-30): the level for a caller who sends none or whose level LiteLLM drops, which is
   what stopped Claude Code's main turns running at `xhigh`. A caller's own level still wins.
-  Envoy's Qwen routes store none — `bodyMutation` could since the fast route proved it
+  Agent Router's Qwen routes store none — `bodyMutation` could since the fast route proved it
   (2026-10-04), but the level was never moved there — so a Qwen caller there who sends no
   level gets `xhigh` —
   `default_effort` in `2_openai_client/settings.py` declares it per project and
@@ -250,7 +283,7 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   stored OFF: a session of `run_benchmark.py` in 1.6–1.7 s against 4.8–9.7 s. Chat and
   `/v1/messages` obey `enable_thinking: false`; `/v1/responses` obeys only
   `chat_template_kwargs`, and that one loses to a caller's `reasoning_effort` on chat. So the
-  route stores BOTH — `extra_body` on LiteLLM, `bodyMutation.set` on Envoy, which overwrites
+  route stores BOTH — `extra_body` on LiteLLM, `bodyMutation.set` on Agent Router, which overwrites
   even a caller's `enable_thinking: true` where LiteLLM lets it win.
   `2_openai_client/06_thinking_off.py` goes red without either field. No `lms-` twin:
   LMStudio never turns Gemma's thinking on.
@@ -265,10 +298,10 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   inserts, moves or rewrites earlier messages on a local route.** `lms log stream` shows the
   engine's own prompt text — diff two consecutive prompts before guessing.
   **LiteLLM reports 0 cached tokens on every LMStudio route but native `/v1/responses`, even on
-  a 98% hit**; Envoy reports them on `/v1/messages` and `/v1/responses`.
+  a 98% hit**; Agent Router reports them on `/v1/messages` and `/v1/responses`.
 - **UNSLOTH SOMETIMES 500s ON A VISION CALL, AND IT IS THE ENGINE** (seen 2026-09-04):
   `500 The model produced output that does not match the expected peg-gemma4 format`, from a
-  request that succeeded three times out of three on retry. It surfaced through Envoy on
+  request that succeeded three times out of three on retry. It surfaced through Agent Router on
   `2_openai_client/03_multimodal.py` while LiteLLM passed the same scenario in the same run.
   **Do not chase it in the gateway** — re-run first, and only investigate if it repeats.
 - **PODMAN IS THE RUNTIME HERE, NOT DOCKER** (decided 2026-09-04). Both compose files work
@@ -308,8 +341,14 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   understands that shape. **THE CAUSE IS MEASURED, NOT INFERRED**: one `/v1/responses` call
   per shape, no Codex in the path, `unsloth-gemma4-26b`, the same on both ports — `namespace` gets a
   plain message, the same tool as a flat `function` gets a `function_call`. So neither gateway
-  is at fault. **THE ONE EXCEPTION IS LITELLM ON AN `lm_studio/` ALIAS** (2026-09-30,
-  `lms-gemma4-26b`, 5 runs of 5, Envoy 0 of 2): LiteLLM rebuilds `/v1/responses` as a chat call
+  is at fault. **UNSLOTH STUDIO 2026.11.13 UNDERSTANDS THE SHAPE** (2026-12-07): one `/v1/responses` call
+  per shape, `Qwen4-35B-A3B` on 8888 with no gateway, got a `function_call` for BOTH — the
+  `namespace` one carrying `"namespace":"mcp__hardware"` — and Codex then RAN the tool in
+  `04_mcp.py` and `05_gateway_mcp.py` on both gateways. LMStudio and Ollama were not installed
+  that day, so they are unmeasured. No local alias is in `CALLS_THE_TOOL` yet: the model
+  measured had no tracked alias.
+  **THE ONE EXCEPTION IS LITELLM ON AN `lm_studio/` ALIAS** (2026-09-30,
+  `lms-gemma4-26b`, 5 runs of 5, Agent Router 0 of 2): LiteLLM rebuilds `/v1/responses` as a chat call
   there and flattens the tools itself — at the price of no streamed tokens, ~2 300 extra prompt
   tokens and no cache count. `TESTING.md` §5.1. Nothing in Codex turns the shape off (no provider capability in 0.155.1 or
   0.156.0-alpha.16; `features.non_prefixed_mcp_tool_names` only renames it), and the real fix,
@@ -353,18 +392,18 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
 - **BOTH GATEWAYS PUT MCP SERVERS BEHIND `/mcp`, AND THE TWO DIFFER** (since 2026-10-07).
   A caller gets one URL; the gateway renames each tool by server and forwards the call. LiteLLM:
   `litellm/config/settings.yaml` § `mcp_servers`, tools `<server>-<tool>`, the caller's key
-  checked in `x-litellm-api-key`. Envoy: an `MCPRoute` + `Backend` closing EVERY
-  `envoy/config/*.yaml` — **nine identical copies**, `lukas.yaml` included — tools
+  checked in `x-litellm-api-key`. Agent Router: an `MCPRoute` + `Backend` closing EVERY
+  `agent-router/config/*.yaml` — **nine identical copies**, `lukas.yaml` included — tools
   `<backend>__<tool>`, no caller check. **`--mcp-config` is IGNORED** when `aigw run` gets a
-  config path. **ENVOY SENDS `Host` WITH NO PORT**, so an MCP SDK server answers `421` unless
+  config path. **AGENT ROUTER SENDS `Host` WITH NO PORT**, so an MCP SDK server answers `421` unless
   it allows the bare container name. The one server is the test `bench_hardware` /
   `bench-hardware` on **24090 / 26090**, up only while a test runs — so between runs LiteLLM
-  lists `tools: []` and Envoy answers `500 failed to create MCP session to any backend`, both
+  lists `tools: []` and Agent Router answers `500 failed to create MCP session to any backend`, both
   correct. Each agent folder has ONE scenario that starts it and calls through `/mcp`; Codex
-  lists the tools and calls nothing on a local alias (openai/codex#19871), gateway or not.
-  **THROUGH ENVOY CODEX OFFERS NO GATEWAY TOOL AT ALL, ON ANY MODEL** (measured 2026-10-07):
-  Envoy's `tools/list` result carries `"cacheScope":""`, and Codex 0.155.1 drops any result
-  carrying `cacheScope`. Other clients ignore the field. `TESTING.md` §5.7.
+  calls the tool only where the engine reads its `namespace` shape (openai/codex#19871) —
+  Unsloth since 2026.11.13, gateway or not. **CODEX DROPPED AGENT ROUTER'S WHOLE TOOL LIST
+  UNTIL v1.3.0**: the `tools/list` result carried `"cacheScope":""` (2026-10-07). v1.3.0 sends
+  `"public"`, and Codex 0.155.1 lists and calls the tool through it (2026-12-07). `TESTING.md` §5.7.
 - **BOTH GATEWAYS STREAM CORRECTLY** with the byte-identical `1_http_client` script.
   `run.py` still guards against an SSE frame carrying an `error` instead of a `delta` and
   reports SKIPPED — the deleted MLflow gateway failed exactly that way
@@ -377,15 +416,15 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   5.8 s to 46.7 s over eight runs. Choose a gateway on features; the proxy is not what you
   wait for.
 - **`max_tokens` MUST BE SENT EXPLICITLY IN ANY COMPARISON.** LiteLLM stores a route default
-  and Envoy stores none, so a body without a ceiling asks LiteLLM to do LESS WORK. That one
+  and Agent Router stores none, so a body without a ceiling asks LiteLLM to do LESS WORK. That one
   control is the difference between a benchmark and a number.
-- **TEI RERANKS ON LITELLM ONLY, AND ENVOY'S GAP IS MEASURED, NOT ASSUMED** (2026-10-08).
+- **TEI RERANKS ON LITELLM ONLY, AND AGENT ROUTER'S GAP IS MEASURED, NOT ASSUMED** (2026-10-08).
   LiteLLM's `huggingface/` provider takes Cohere's `documents` on `/rerank`, `/v1/rerank` and
   `/v2/rerank`, sends TEI's `texts`, and maps the bare `[{index, score}]` back — but **drops
-  `top_n`**, so every document comes back. Envoy's only rerank route, `/cohere/v2/rerank`,
+  `top_n`**, so every document comes back. Agent Router's only rerank route, `/cohere/v2/rerank`,
   reaches TEI and then cannot decode its array (`500 Mismatch type cohere.RerankV2Response`);
   a plain `HTTPRoute` beside it gets `404 unsupported path`, because the AI filter covers every
-  listener. `envoy/config/tei.yaml` keeps all three attempts, and `08_rerank.py` checks the
+  listener. `agent-router/config/tei.yaml` keeps all three attempts, and `08_rerank.py` checks the
   ABSENCE there (`reranks: False` in `CONTRACT`). **A Lua or ExtProc rewrite would be a shim —
   do not build one.** TEI #683 (a Cohere-shaped route, milestone v1.10.0) is what would close
   it; re-check when TEI upgrades. **TEI caps a request at 32 inputs** and answers `422` above
@@ -396,14 +435,16 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
 - **Ports 24000 / 26000 are deliberate.** The failure avoided is not a bind error but the
   silent one: a health probe against `localhost:4000` that another stack answers, going
   green. 25000 is now free — it was the deleted MLflow gateway's. 27000 / 27001 are TEI's,
-  bound to `127.0.0.1` by its own `--hostname`. **EVERY PORT IS PUBLISHED ON
+  bound to `127.0.0.1` by its own `--hostname`. 26070 / 26080 are Agent Router's Prometheus and
+  Grafana (approved 2026-12-06). **EVERY PORT IS PUBLISHED ON
   `127.0.0.1` ONLY** (since 2026-10-07): a bare `"24000:4000"` answered on the Mac's network
-  address, and Envoy checks no caller. Containers still reach both as
-  `host.containers.internal`. `2_openai_client/04_gateway_contract.py` goes red if a port opens.
+  address, and Agent Router checks no caller. Containers still reach both as
+  `host.containers.internal`. `2_openai_client/04_gateway_contract.py` goes red if any port in
+  that folder's `PUBLISHED_PORTS` opens — add a new port there in the same edit.
 - **Health**: `curl -fsS http://localhost:24000/health/readiness` →
   `{"status":"healthy","db":"connected"}`. Use readiness, not liveliness — only readiness
   reports the database, and a proxy that booted without one still serves completions. First
-  boot takes ~60 s for schema migrations. **Envoy: probe `26000/v1/models`, NOT
+  boot takes ~60 s for schema migrations. **Agent Router: probe `26000/v1/models`, NOT
   `26064/health`** — the admin port answers before the data plane does.
 
 Full facts → [`rules/01-project-config.md`](rules/01-project-config.md).
@@ -413,11 +454,12 @@ Full facts → [`rules/01-project-config.md`](rules/01-project-config.md).
 **Read-only, always safe:** `podman compose ps | config | logs` **from inside a gateway
 folder**; `curl` against 24000 (`/health/readiness`, `/health`, `/model/info`, `/key/info`,
 `/spend/logs`, completions) and 26000 (`/v1/models`, completions) / 26064 (`/health`,
-`/metrics`); `cd litellm/tests && uv run run_all.py`, and the same in `envoy/tests`
+`/metrics`) / 26070 (Prometheus' query API) / 26080 (Grafana's API, as the anonymous viewer);
+`cd litellm/tests && uv run run_all.py`, and the same in `agent-router/tests`
 (no `uv sync` — each of the seven folders builds its own venv on first `uv run`);
 `lms ps --json`; `ollama ps | list`; `podman compose exec postgres psql -U postgres -c
 "SELECT ..."` — **`SELECT` only**; `git status | diff | log`; reading any file here.
-**`litellm/.env` and `envoy/.env` are denied to you — ask the user what is in them.**
+**`litellm/.env` and `agent-router/.env` are denied to you — ask the user what is in them.**
 
 > **`compose config` PRINTS SECRETS.** Compose reads the shell first, and `~/Projects/.envrc`
 > exports the real provider keys — so a bare `compose config` dumps `UNSLOTH_API_KEY` and the
@@ -427,7 +469,7 @@ folder**; `curl` against 24000 (`/health/readiness`, `/health`, `/model/info`, `
 Calling a **free** alias to check something is always fine. A **paid** one
 (`openrouter-*`, `openai-*`) costs money, so keep it to one short call.
 
-**Pre-approved mutations:** editing `litellm/`, `envoy/`, `benchmark/`, `README.md`,
+**Pre-approved mutations:** editing `litellm/`, `agent-router/`, `benchmark/`, `README.md`,
 `LICENSE`, `.claude/`; `up -d`, `restart`, and `down` **without `-v`** in either project;
 bringing a gateway up on another engine for a test — **then putting it
 back the way you found it**; minting a virtual key that carries **both** `max_budget` ≤ 2.00
@@ -446,7 +488,7 @@ and `duration` ≤ `7d`.
   silently do nothing.
 - **Selecting a paid engine** — `GATEWAY_ENGINE=openrouter` or `openai` — in a project the
   user did not ask to make billable. Bringing one UP without calling it spends nothing and is
-  how `envoy/config/openrouter.yaml` and `openai.yaml` were checked; a COMPLETION through one
+  how `agent-router/config/openrouter.yaml` and `openai.yaml` were checked; a COMPLETION through one
   is what costs money.
 - **Changing `LITELLM_MASTER_KEY`**, or minting a key with no `max_budget` or no
   `duration`. Both hand out spend against real provider accounts.

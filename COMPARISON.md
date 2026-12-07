@@ -1,4 +1,4 @@
-# LiteLLM or Envoy — which gateway, and when
+# LiteLLM or Agent Router — which gateway, and when
 
 Both gateways in this repo serve **the same alias names from the same engine**. A caller can
 move between them by changing a port. So the choice is never about what they can serve; it is
@@ -18,11 +18,11 @@ This file answers that. It is the only place in the repo that compares them.
 
 ## The short answer
 
-| | **LiteLLM** · 24000 | **Envoy AI Gateway** · 26000 |
+| | **LiteLLM** · 24000 | **Agent Router** · 26000 |
 |:--|:--|:--|
 | In one line | a **control plane** for LLM traffic | a **data plane** that would run in production |
-| Weight | 3 services, a database, ~1 GB RAM | **1 service, no database, ~130 MB RAM** |
-| Sees your traffic | **yes, in a web UI, out of the box** | no UI at all — you bring your own |
+| Weight | 3 services, a database, ~1 GB RAM | **1 gateway service, no database, ~130–170 MB RAM** — plus Prometheus and Grafana for the usage view, ~290 MB |
+| Sees your traffic | **yes, in a web UI, out of the box** | token counts only — Grafana on 26080, by alias and by `x-project` header. No prompts |
 | Caps spending | **yes** — virtual keys, budgets, spend logs | no, and cannot in this mode |
 | Would deploy to a cluster | no | **yes — the config is the cluster's config** |
 | Per-request cost | 10–20 ms | 10–20 ms — **the same** |
@@ -33,7 +33,7 @@ This file answers that. It is the only place in the repo that compares them.
 that can tell you what a request cost, cap what a caller spends, and show you the prompt and
 the reply without installing anything else.
 
-**Reach for Envoy when you need what LiteLLM has no answer for**: a config that ships to
+**Reach for Agent Router when you need what LiteLLM has no answer for**: a config that ships to
 Kubernetes unchanged, Prometheus metrics, or a proxy small enough that its footprint does
 not matter. Both serve an MCP gateway on `/mcp`.
 
@@ -48,8 +48,9 @@ no gateway at all. The model is what you wait for.
 about traffic: who called, what it cost, how much budget is left, what the prompt and the reply
 were. The proxying is almost incidental — the database is the product.
 
-**Envoy AI Gateway is a data plane.** `aigw run` starts a real Envoy from a config file, and
-Envoy's job is to move bytes correctly and quickly, then get out of the way. It stores nothing,
+**Agent Router is a data plane** — the Envoy AI Gateway, renamed upstream in 2026-09, v1.3.0
+here. `aigw run` starts a real Envoy from a config file, and
+Agent Router's job is to move bytes correctly and quickly, then get out of the way. It stores nothing,
 because storing things is not a proxy's job. Its config is the same Kubernetes custom-resource
 API a cluster would read, so what is proven on this laptop is what would ship.
 
@@ -62,17 +63,18 @@ about a gigabyte of Python. A data plane needs none of them.
 
 ### Routing and protocols — nearly identical
 
-| | LiteLLM 24000 | Envoy 26000 |
+| | LiteLLM 24000 | Agent Router 26000 |
 |:--|:--|:--|
 | `POST /v1/chat/completions` | yes | yes |
 | `POST /v1/embeddings` | yes | yes |
-| Rerank — a local cross-encoder, `tei-bge-reranker-m3` | **yes**, Cohere-shaped on `/rerank` | **no** — its `/cohere/v2/rerank` cannot read TEI's reply ([`envoy/config/tei.yaml`](envoy/config/tei.yaml)) |
+| Rerank — a local cross-encoder, `tei-bge-reranker-m3` | **yes**, Cohere-shaped on `/rerank` | **no** — its `/cohere/v2/rerank` cannot read TEI's reply ([`agent-router/config/tei.yaml`](agent-router/config/tei.yaml)) |
 | `POST /v1/responses` — the Codex SDK needs it | yes | yes |
 | `GET /v1/models` | yes | yes |
 | The Anthropic route — Claude Code needs it | `/v1/messages`, on the plain alias | `/anthropic/v1/messages`, on an `<alias>-anthropic` alias |
 | SSE streaming | yes | yes |
 | Alias → model mapping | `model_list` entry | an `AIGatewayRoute` rule |
-| `/mcp` — MCP servers behind one endpoint, tools renamed by server | yes, `<server>-<tool>`; **checks the caller's key** | yes, `<backend>__<tool>`; checks no caller. **Codex drops its tool list** |
+| `POST /v1/decisions` — a probability per question | yes, on hosted providers | yes, OpenAI and Azure OpenAI only. Both answered `openai-gpt6-luna`, 2026-12-07 |
+| `/mcp` — MCP servers behind one endpoint, tools renamed by server | yes, `<server>-<tool>`; **checks the caller's key** | yes, `<backend>__<tool>`; checks no caller |
 | Test folders that pass | **7/7** on every engine | **7/7** on four engines, 5/7 on hosted OpenAI |
 
 **This is why the choice is safe.** Whichever you pick, all seven ways of calling a gateway
@@ -81,42 +83,43 @@ OpenCode. See [`TESTING.md`](TESTING.md) § 3 for the full matrix and the two re
 
 ### Governance — LiteLLM only
 
-| | LiteLLM 24000 | Envoy 26000 |
+| | LiteLLM 24000 | Agent Router 26000 |
 |:--|:--|:--|
-| Authenticates the **caller** | **yes** — a bad key is a `401`, measured 2026-09-05 | **no.** The same bad key returns `200`. Anything on this Mac that reaches 26000 can call it; both publish on `127.0.0.1` only |
+| Authenticates the **caller** | **yes** — a bad key is a `401`, measured 2026-09-05 | **no.** The same bad key returns `200`. Anything on this Mac that reaches 26000 can call it; both publish on `127.0.0.1` only. On v1.3.0 an `apiKeyAuth` policy turns every route into a 500 (theagentrouter/agent-router#3016); a JWT policy works and is not wired in |
 | Virtual keys, minted per project | **yes**, `/key/generate` | no |
 | Budget ceilings that actually stop a caller | **yes** | no |
 | Per-request cost, recorded | **yes** — 3550 rows here, each with model, spend and token counts | no |
-| Rate limiting (RPM / TPM) | **yes**, per virtual key — available, not configured here | needs Redis plus a full Envoy Gateway install |
+| Rate limiting (RPM / TPM) | **yes**, per virtual key — available, not configured here | **no.** A global rate limit made Envoy never start on v1.3.0, with 26064 still `OK`; `QuotaPolicy` is not translated |
 | Pre-call context-window check | **yes**, `enable_pre_call_checks` | no |
 | A per-route `max_tokens`, price and timeout | **yes** | timeout only |
 
-**This block is the reason LiteLLM is the primary.** Envoy cannot cap a caller in standalone
+**This block is the reason LiteLLM is the primary.** Agent Router cannot cap a caller in standalone
 mode and it is not a configuration mistake: `QuotaPolicy` and token rate limiting need Redis
 and the Kubernetes control plane, and `aigw run` writes an Envoy config with no rate-limit
 block at all.
 
 **A consequence worth stating plainly:** on 26000 there is no such thing as "this key may
-spend $2". If you point a paid engine at Envoy, nothing in this repo will stop a runaway agent.
+spend $2". If you point a paid engine at Agent Router, nothing in this repo will stop a runaway agent.
 
-### Operations and portability — Envoy only
+### Operations and portability — Agent Router only
 
-| | LiteLLM 24000 | Envoy 26000 |
+| | LiteLLM 24000 | Agent Router 26000 |
 |:--|:--|:--|
 | The config would run in a **Kubernetes cluster** | no — it is LiteLLM's own YAML | **yes**, unchanged. It is the cluster's API |
-| Prometheus metrics | `/metrics` returns **404** on this stock image | **yes**, `26064/metrics`, no auth |
+| Prometheus metrics | `/metrics` returns **404** on this stock image | **yes**, `26064/metrics`, no auth — kept 400 days by Prometheus on 26070 |
+| Usage per project, with no keys | per virtual key, in money | **tokens per `x-project` header**, summed by Grafana on 26080. A label, not authentication |
 | OpenTelemetry tracing, OpenInference spans | through a callback you configure | **built in** — point it at a collector |
 | Runs with no database | no | **yes** |
 | Survives a `down -v` with nothing lost | no — that destroys every key and spend row | **yes**, there is nothing to lose |
 
-Measured 2026-09-05: after one request, Envoy's `/metrics` serves
+Measured 2026-09-05: after one request, Agent Router's `/metrics` serves
 `gen_ai_client_token_usage` and `gen_ai_server_request_duration_seconds`, both as histograms,
 following the OpenTelemetry GenAI semantic conventions. Before any traffic it serves only
 `target_info` — an empty scrape is not a broken exporter.
 
 ### Configuration style
 
-| | LiteLLM 24000 | Envoy 26000 |
+| | LiteLLM 24000 | Agent Router 26000 |
 |:--|:--|:--|
 | An alias costs | one `model_list` entry, plus a price and a context window | one `AIGatewayRoute` rule |
 | One config file that serves every engine | **yes** — `all.yaml` is six `include:` lines and copies nothing | **yes** — `all.yaml`, but it **copies** the five engine files, because `aigw run` takes one path and has no `include:` |
@@ -125,7 +128,7 @@ following the OpenTelemetry GenAI semantic conventions. Before any traffic it se
 | Reload after a config edit | `restart` the service | `restart` the service |
 
 **The last two rows bite in opposite directions.** LiteLLM's rewriting is why a client that
-sends the old parameter name still works on 24000 and fails on 26000. Envoy's pass-through is
+sends the old parameter name still works on 24000 and fails on 26000. Agent Router's pass-through is
 why nothing it forwards can be mangled — which is exactly what makes its `-anthropic` aliases
 work where a translation would break.
 
@@ -135,26 +138,26 @@ work where a translation would break.
 
 **This is the difference most people hit first, and it is bigger than it looks.**
 
-| | LiteLLM 24000 | Envoy 26000 |
+| | LiteLLM 24000 | Agent Router 26000 |
 |:--|:--|:--|
-| A web UI | **yes**, `http://localhost:24000/ui` | **none. There is no UI at all** |
+| A web UI | **yes**, `http://localhost:24000/ui` | Grafana on 26080 — token counts by alias and project, **no prompt, no reply** |
 | Prompt and reply, readable, out of the box | **yes** — the Logs tab | no |
 | Per-request cost and token counts | **yes** — the Logs tab and `/spend/logs` | no |
 | Per-request logging to stdout | yes | only with `AIGW_DEBUG=true` |
-| Metrics | no | **yes**, Prometheus on 26064 |
+| Metrics | no | **yes** — `26064/metrics`, Prometheus on 26070, Grafana on 26080 |
 | Traces | through a callback you configure | **OpenTelemetry, built in** |
 
 **On LiteLLM you open a browser and read the conversation.** Nothing to install, nothing to
 configure; it is running right now. That is worth more during development than any other single
 feature on this page.
 
-**On Envoy you see nothing by default, and that is not a bug.** Envoy runs as a child process
+**On Agent Router you see nothing by default, and that is not a bug.** Envoy runs as a child process
 of `aigw` and its access log goes to a file **inside a distroless container** — no shell, so
 `compose exec` cannot work and `compose logs` shows only the startup lines however much traffic
 you send. Setting `AIGW_DEBUG=true` gives you a JSON access line per request *and* a full
 prompt and reply dump, which is why it is off by default.
 
-**To get an Envoy equivalent of the Logs tab you install a second thing.** Envoy emits
+**To get an Agent Router equivalent of the Logs tab you install a second thing.** Agent Router emits
 OpenTelemetry spans with OpenInference semantics, so the two obvious receivers are:
 
 | Receiver | What it gives you |
@@ -163,14 +166,14 @@ OpenTelemetry spans with OpenInference semantics, so the two obvious receivers a
 | **Langfuse** | the same plus sessions, scoring and datasets, if you want evaluation rather than debugging |
 | Any OTLP collector | spans into whatever you already run |
 
-Neither is wired up in this repo, and neither runs in either compose project. Pointing Envoy at
+Neither is wired up in this repo, and neither runs in either compose project. Pointing Agent Router at
 one is an environment variable and a running collector — check
-[the aigw docs](https://aigateway.envoyproxy.io/docs) for the current variable name rather than
+[the aigw docs](https://theagentrouter.ai/docs) for the current variable name rather than
 guessing, because this repo has never set it.
 
-> **The honest summary.** LiteLLM gives you observability you did not ask for. Envoy gives you
-> observability you have to build, and then it is better — real metrics and real traces instead
-> of a table in a web page. On a laptop, the first one wins.
+> **The honest summary.** LiteLLM gives you observability you did not ask for. Agent Router gives you
+> counts out of the box — tokens per alias and per project, since 2026-12-06 — and leaves the
+> prompts to a trace store you add. On a laptop, reading the conversation wins.
 
 ---
 
@@ -179,7 +182,7 @@ guessing, because this repo has never set it.
 **Measured 2026-09-05 on this machine, both gateways idle on `GATEWAY_ENGINE=unsloth`, under
 Podman.**
 
-| | LiteLLM 24000 | Envoy 26000 |
+| | LiteLLM 24000 | Agent Router 26000 |
 |:--|:--|:--|
 | Services running | **2** (`litellm`, `postgres`) + a one-shot that exits | **1** |
 | Resident memory | `litellm` **851–963 MB** + `postgres` **155 MB** ≈ **1.0 GB** | **127–136 MB** |
@@ -187,9 +190,13 @@ Podman.**
 | Database on disk | **124 MB** (4 virtual keys, 3550 spend rows) | **none — it has no database** |
 | Restart to serving | **9.4 s** — `restart litellm`, postgres already up | **1.3 s** — `restart`, the whole project |
 | First boot, cold | **~60 s**, it runs schema migrations — the `start_period` in `compose.yml`, not measured here | there is no schema to migrate |
-| Published ports | 1 (24000) | 2 (26000 data, 26064 admin) |
+| Published ports | 1 (24000) | 2 (26000 data, 26064 admin) — 4 since 2026-12-06, with Prometheus 26070 and Grafana 26080 |
 
-**Envoy is roughly one seventh of the memory, one quarter of the disk, and seven times faster
+**The usage view added on 2026-12-06 is not in the table.** Measured 2026-12-07 on v1.3.0, after a
+test run: `agent-router` 171 MB, `prometheus` 32 MB, `grafana` 258 MB; images 419 MB, 257 MB and
+1.39 GB. The gateway alone still fits every row above.
+
+**Agent Router is roughly one seventh of the memory, one quarter of the disk, and seven times faster
 to restart.** That is a real difference and it is also, on a 128 GB laptop, mostly an academic
 one — a single 26B model resident in LMStudio outweighs both gateways together by an order of
 magnitude.
@@ -201,12 +208,12 @@ magnitude.
 - **A small machine or a container budget.** A 410 MB image starting in a second is a different
   proposition from a 1.7 GB pair that needs a minute and a database.
 - **Anywhere you must not lose data.** LiteLLM's 124 MB volume holds every key and every spend
-  row, and `down -v` destroys it unrecoverably. Envoy has nothing to protect.
+  row, and `down -v` destroys it unrecoverably. Agent Router has nothing to protect.
 
 **On CPU, neither is worth measuring.** Both idle at effectively zero, and Podman's `stats`
 reports a cumulative average since container start, so a number taken shortly after a restart
 is dominated by the startup burst and means nothing. Over 30 minutes of light traffic the
-averages were 0.76 % of one core for LiteLLM and 0.41 % for Envoy — a difference with no
+averages were 0.76 % of one core for LiteLLM and 0.41 % for Agent Router — a difference with no
 practical consequence.
 
 ---
@@ -225,14 +232,14 @@ Measured **2026-09-04**, alias `unsloth-gemma4-e4b` → `unsloth/gemma-4-E4B-it-
 Studio, MacBook with 128 GB. 10 rounds per scenario, round-robin, one warm-up round discarded,
 `max_tokens: 512`, `temperature: 0`. **Medians.**
 
-| Scenario | completion tokens | direct, no gateway | LiteLLM 24000 | Envoy 26000 |
+| Scenario | completion tokens | direct, no gateway | LiteLLM 24000 | Agent Router 26000 |
 |:--|--:|--:|--:|--:|
 | `tiny` — a 2-token reply | 2 | 0.05 s | 0.05 s | **0.05 s** |
 | `chat` — one sentence | 8 | 0.06 s | 0.07 s | **0.07 s** |
 | `tools` — a `tool_calls` round trip | 157 | 0.29 s | 0.30 s | **0.29 s** |
 | `long-prompt` — a ~4 KB body | 264 | 0.31 s | 0.32 s | **0.32 s** |
 
-| Streaming | direct | LiteLLM | Envoy |
+| Streaming | direct | LiteLLM | Agent Router |
 |:--|--:|--:|--:|
 | time to **first token** | 0.03 s | 0.04 s | 0.06 s |
 | whole reply | 0.06 s | 0.08 s | 0.10 s |
@@ -247,7 +254,7 @@ Studio, MacBook with 128 GB. 10 rounds per scenario, round-robin, one warm-up ro
 - **The completion-token column is the proof that the work was identical.** Every row returns
   the same count in every scenario: same engine, same model, same generation.
 - **`max_tokens` had to be sent explicitly, or the comparison would have been a lie.** LiteLLM
-  stores a route default and Envoy stores none, so a body without a ceiling asks LiteLLM to do
+  stores a route default and Agent Router stores none, so a body without a ceiling asks LiteLLM to do
   *less work*. That single control is the difference between a benchmark and a number.
 
 > **A test suite's wall clock is not a gateway benchmark.** A folder's seconds are dominated by
@@ -300,7 +307,7 @@ model, not per gateway:
 
 ### What the client is told
 
-| | LiteLLM | Envoy |
+| | LiteLLM | Agent Router |
 |:--|:--|:--|
 | LMStudio, `/v1/chat/completions` | 0 — LMStudio reports none on this route, even on a 98% hit | 0, the same |
 | LMStudio, Claude (`/v1/messages`) | 0 — LiteLLM makes it a chat call | **reported**, 24–44% of the session; 0 for Claude as shipped on Qwen |
@@ -311,7 +318,7 @@ model, not per gateway:
 
 These are shares of the **whole session**, first request included, so a two-request session
 with a perfect second hit reads **50%**. OpenRouter's Qwen figure depends on which provider
-OpenRouter picks for the call, not on the gateway. Unsloth reported 0 on Claude through Envoy
+OpenRouter picks for the call, not on the gateway. Unsloth reported 0 on Claude through Agent Router
 and on Codex through both — whether it hit is unknown, because it keeps no log to read.
 
 ### Per client and per model — the `RESULTS.md` files
@@ -371,7 +378,7 @@ What the client itself adds, and what bit:
 |:--|--:|:--|
 | raw HTTP, `openai`, LangChain | 2 020 | nothing. LangChain reports no token counts without `stream_usage=True` |
 | Deep Agents | 4 350 | its harness adds about 2 300 tokens |
-| Claude Agent SDK | 2 530 | one session-title request of its own beside request 1. Through Envoy the engine wrote ~1 000 tokens for it, and request 1 waited 13–29 s |
+| Claude Agent SDK | 2 530 | one session-title request of its own beside request 1. Through Agent Router the engine wrote ~1 000 tokens for it, and request 1 waited 13–29 s |
 | Codex | 8 240 | through LiteLLM on an `lm_studio/` alias: 10 500 tokens, no streamed tokens, no cache count. The provider, not Codex — `lms-qwen38-27b` on `openai/` streams |
 | OpenCode | 7 200 | its provider id must not collide with `~/.config/opencode`, which it merges model by model |
 
@@ -393,17 +400,18 @@ of the same day: LiteLLM turned Codex's `reasoning` object into a malformed fiel
 |:--|:--|:--|
 | running everyday work from your projects | **LiteLLM** | it is the one with keys, ceilings and a UI, and the one this repo treats as primary |
 | debugging a prompt, or asking "what did it actually send?" | **LiteLLM** | the Logs tab has the prompt and the reply, now, with nothing to install |
-| pointing anything at a **paid** engine | **LiteLLM** | it is the only one that can cap a caller. Envoy will not stop a runaway agent |
-| asking "what did this month cost?" | **LiteLLM** | `/spend/logs` records a cost per request; Envoy records nothing |
+| pointing anything at a **paid** engine | **LiteLLM** | it is the only one that can cap a caller. Agent Router will not stop a runaway agent |
+| asking "what did this month cost?" | **LiteLLM** | `/spend/logs` records a cost per request; Agent Router counts tokens, never money |
+| asking "which project used the most tokens?", with no keys handed out | **Agent Router** | callers send `x-project`; Grafana on 26080 sums it. LiteLLM needs a virtual key per project |
 | handing a project a scoped credential | **LiteLLM** | virtual keys with a budget and an expiry |
-| about to deploy this to Kubernetes | **Envoy** | its config *is* the cluster's config. LiteLLM's YAML is not |
+| about to deploy this to Kubernetes | **Agent Router** | its config *is* the cluster's config. LiteLLM's YAML is not |
 | reranking search results with a local model | **LiteLLM** | the only one that can route a rerank to TEI, measured 2026-10-08 |
 | putting MCP servers behind one endpoint | **LiteLLM** | both serve `/mcp`, and only LiteLLM checks who calls a tool |
-| feeding Prometheus or an OTel collector | **Envoy** | metrics and spans are built in; LiteLLM's `/metrics` is a 404 here |
-| running many gateways, or on a small machine | **Envoy** | 130 MB and a 1.3 s start, against 1 GB and a database |
+| feeding Prometheus or an OTel collector | **Agent Router** | metrics and spans are built in; LiteLLM's `/metrics` is a 404 here |
+| running many gateways, or on a small machine | **Agent Router** | 130 MB and a 1.3 s start, against 1 GB and a database |
 | comparing two engines' behaviour | **either** | they serve the same aliases; that is the point |
 | choosing on latency | **either** | 10–20 ms apart. This is not the decision |
-| checking whether an agent's prompt cache holds | **Envoy** | it reports cached tokens on the Claude and Codex routes; LiteLLM reports 0 there on LMStudio. The engine reuses the same through both |
+| checking whether an agent's prompt cache holds | **Agent Router** | it reports cached tokens on the Claude and Codex routes; LiteLLM reports 0 there on LMStudio. The engine reuses the same through both |
 
 ### Running both
 
@@ -434,7 +442,7 @@ Worth knowing before you expect it from the wrong one.
   other engine's aliases are absent from the running config, so a 404 on one is correct.
 - **Neither checks that the other's alias list agrees with its own.** An alias is one edit per
   gateway, and nothing catches a missed one.
-- **Neither is exposed beyond localhost**, and Envoy in particular must not be — it
+- **Neither is exposed beyond localhost**, and Agent Router in particular must not be — it
   authenticates no caller at all.
 
 ---
@@ -442,4 +450,4 @@ Worth knowing before you expect it from the wrong one.
 Full alias table, engine facts and design decisions: [`README.md`](README.md).
 Test coverage, versions and open bugs: [`TESTING.md`](TESTING.md).
 Each gateway's own detail: [`litellm/README.md`](litellm/README.md) ·
-[`envoy/README.md`](envoy/README.md).
+[`agent-router/README.md`](agent-router/README.md).

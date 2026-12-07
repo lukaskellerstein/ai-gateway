@@ -19,12 +19,13 @@ every number carries a comment saying where it came from.
 
 | Change | Goes in |
 |:--|:--|
-| an alias | `litellm/config/<engine>.yaml`, `envoy/config/<engine>.yaml` **and** `envoy/config/all.yaml` — three files |
-| a model the user just downloaded, for their own use | `litellm/config/lukas.yaml` **and** `envoy/config/lukas.yaml` — two files, both **gitignored**. Never commit them |
+| an alias | `litellm/config/<engine>.yaml`, `agent-router/config/<engine>.yaml` **and** `agent-router/config/all.yaml` — three files |
+| a model the user just downloaded, for their own use | `litellm/config/lukas.yaml` **and** `agent-router/config/lukas.yaml` — two files, both **gitignored**. Never commit them |
 | a LiteLLM settings block (`router_settings`, `general_settings`, …) | `litellm/config/settings.yaml` — once; every engine file includes it |
-| how an engine is chosen | the `--config` path in `litellm/compose.yml`, and `AIGW_CONFIG` in `envoy/compose.yml` |
-| an MCP server behind the gateway | `litellm/config/settings.yaml` § `mcp_servers`, **and** the `MCPRoute` + `Backend` that close EVERY `envoy/config/*.yaml` — nine files, `lukas.yaml` included, all identical |
-| an Envoy route, backend, timeout or buffer limit | `envoy/config/<engine>.yaml` **and** `envoy/config/all.yaml` — Kubernetes custom resources, self-contained per engine |
+| how an engine is chosen | the `--config` path in `litellm/compose.yml`, and `AIGW_CONFIG` in `agent-router/compose.yml` |
+| an MCP server behind the gateway | `litellm/config/settings.yaml` § `mcp_servers`, **and** the `MCPRoute` + `Backend` that close EVERY `agent-router/config/*.yaml` — nine files, `lukas.yaml` included, all identical |
+| the usage view — Prometheus' scrape config, Grafana's data source or dashboard | `agent-router/monitoring/`. The dashboard is upstream's JSON plus two panels; after an edit, `podman compose restart grafana` |
+| an Agent Router route, backend, timeout or buffer limit | `agent-router/config/<engine>.yaml` **and** `agent-router/config/all.yaml` — Kubernetes custom resources, self-contained per engine |
 | services, ports, healthchecks, env | that project's `compose.yml` — never several in one edit unless the change is genuinely several |
 | anything a caller reads | the README of the gateway it concerns, or `README.md` if it is shared |
 
@@ -38,10 +39,10 @@ with the split. Call it on **both** ports afterwards — [`06-testing.md`](06-te
 1. the `model_list` entry in `litellm/config/<engine>.yaml`
 2. its price — an unpriced route logs `$0`, which makes a budget ceiling a no-op
 3. its `max_input_tokens` — what `enable_pre_call_checks` uses to catch an over-long prompt
-4. the matching `AIGatewayRoute` rule in `envoy/config/<engine>.yaml` — an exact
+4. the matching `AIGatewayRoute` rule in `agent-router/config/<engine>.yaml` — an exact
    `x-ai-eg-model` match, a `modelNameOverride`, and a `request` timeout
-5. **the SAME rule copied into `envoy/config/all.yaml`**, under that engine's banner. This is
-   the part that is easy to miss and impossible to see: `aigw run` reads one file and Envoy has
+5. **the SAME rule copied into `agent-router/config/all.yaml`**, under that engine's banner. This is
+   the part that is easy to miss and impossible to see: `aigw run` reads one file and Agent Router has
    no `include:`, so `all.yaml` carries its own copy of every rule. `litellm/config/all.yaml`
    needs NO edit — it includes the engine files rather than copying them
 6. the alias table in `README.md` — a route nobody documents is a route nobody calls
@@ -54,7 +55,7 @@ already has on another engine, so the row stays one suffix.
 ## The two projects must stay independent
 
 They were split on 2026-09-03 at the user's explicit request, and 2026-09-04 tested the design
-both ways: `envoy/` was **added** without touching either existing folder, and `mlflow/` was
+both ways: `envoy/` (now `agent-router/`) was **added** without touching either existing folder, and `mlflow/` was
 **deleted** without breaking anything left. **Do not re-couple them.** No shared module, no
 shared `.env`, no root `compose.yml`, and nothing in one folder that reads a file in another.
 
@@ -67,7 +68,7 @@ The costs are known and written down; they are not a defect to fix.
 Duplication between the folders is the price of that, and it is the right price. When
 `mlflow/` existed, `discover/gateway_discovery.py` sat in two copies for exactly this reason —
 and when the folder went, its copy went with it and nothing had to be untangled. The same logic
-now applies to `envoy/config/all.yaml`: it duplicates the seven engine files, and that
+now applies to `agent-router/config/all.yaml`: it duplicates the seven engine files, and that
 duplication is the price of `aigw run` taking one path. **Do not "fix" it with a generator** —
 that was considered on 2026-09-06 and rejected, because it needs a second image in a project
 whose whole point is one stock service.
@@ -77,8 +78,8 @@ whose whole point is one stock service.
 - **`name:` IS THE MOST DANGEROUS LINE IN THIS REPO.** `litellm/compose.yml` carries
   `name: ai-gateway`, and the volume resolves to `<project>_postgres_data`. Change that word
   and compose attaches a NEW EMPTY volume: LiteLLM migrates a fresh schema and every virtual
-  key, spend log and budget ceiling is gone, with no error anywhere. `envoy/compose.yml`
-  uses `ai-gateway-envoy`, which is what lets both run at once.
+  key, spend log and budget ceiling is gone, with no error anywhere. `agent-router/compose.yml`
+  uses `ai-gateway-agent-router`, which is what lets both run at once.
 - **`./config` mounts at `/app/config`, not `/app/litellm`.** The image already ships
   `/app/litellm` — the proxy's own Python package — and mounting over it breaks the
   container. The whole directory is mounted because each engine config includes
@@ -87,7 +88,7 @@ whose whole point is one stock service.
   mounting it would put a secrets file inside the container.
 - **There are no `profiles:` any more.** The directory is the gateway switch. Do not
   reintroduce them.
-- **`envoy/compose.yml` mounts at `/etc/aigw`, never `/app`.** `/app` IS the binary in that
+- **`agent-router/compose.yml` mounts at `/etc/aigw`, never `/app`.** `/app` IS the binary in that
   image. And `AIGW_DEBUG` must default to `false`, never to empty: aigw parses it as a bool
   and crash-loops on an empty string before reading any config.
 - **`DATABASE_URL` is required, not optional.** Without it the proxy boots in no-DB mode:
@@ -103,7 +104,7 @@ whose whole point is one stock service.
 
 `config/settings.yaml` holds the three settings blocks and the facts true of every alias
 (timeouts, shadow pricing, reasoning). `config/<engine>.yaml` holds `model_list` and nothing
-else. **Envoy has no place for prices, `max_tokens` or context windows, so those live here
+else. **Agent Router has no place for prices, `max_tokens` or context windows, so those live here
 and only here.**
 
 - **Do not remove the provider pin** on `openrouter-gemma4-26b-free`. `order: ["google-ai-studio"]`
@@ -147,7 +148,7 @@ re-tried at midnight.
 **2. Prefer a per-alias route over a global flag, always.** LiteLLM's global knobs live in
 `litellm_settings` and apply to every alias at once. Where a client needs different
 treatment, the honest shape is a second alias — `model_info.supported_endpoints:
-["/v1/messages"]` is per-deployment and does exactly this. **That is the same shape Envoy
+["/v1/messages"]` is per-deployment and does exactly this. **That is the same shape Agent Router
 already uses** with its `<alias>-anthropic` pass-through aliases, which is a good sign it
 is the right one. A global flag has to justify itself in `GLOBAL BECAUSE` or it does not
 belong.
@@ -165,7 +166,7 @@ tried and FAILED as well as what worked, per provider and route. Read it before
 investigating anything that smells like a routing or reasoning bug, and add a row the day
 you measure one — including the negative result.
 
-## `envoy/` — gateway 2, and the only one you could deploy
+## `agent-router/` — gateway 2, and the only one you could deploy
 
 `config/<engine>.yaml` is the same Kubernetes custom-resource API a cluster would read, so
 what is proven here is what would ship. Eight files: one per engine, each self-contained, plus
@@ -177,7 +178,7 @@ what is proven here is what would ship. Eight files: one per engine, each self-c
   on BOTH the route and the backend (the smaller wins, and upstream's default is 3m);
   `bufferLimit: 50Mi` on the `ClientTrafficPolicy` (Envoy's 32 KiB default fails on a base64
   image); `logging.level: error` (at `debug` Envoy dumps request headers).
-- **It has no database, and no project here generates config.** Envoy never could — another
+- **It has no database, and no project here generates config.** Agent Router never could — another
   renderer, and the aigw image is distroless — and `litellm/` stopped on 2026-09-06.
 - **`config/all.yaml` is the default and is a MERGE of the other seven.** Four resources are
   identical everywhere (`GatewayClass`, `Gateway`, `EnvoyProxy`, `ClientTrafficPolicy`) and
@@ -227,7 +228,7 @@ tests/
 - **EACH FOLDER'S `settings.py` IS THE ONLY PLACE ITS GATEWAY IS NAMED** (since
   2026-09-30). URL, key, default alias, thinking level, the body every request must carry,
   and every client setting that matters for cache and speed. It is the one file that differs
-  between `litellm/` and `envoy/`, and the one a project edits after copying the folder.
+  between `litellm/` and `agent-router/`, and the one a project edits after copying the folder.
   Standard library only, and it reads no `.env`. **Never bring back a shared
   `tests/gateway.py`**: a folder that imports `../gateway.py` cannot be copied alone, which
   is why it went.
@@ -246,8 +247,8 @@ tests/
 - **EVERY FILE BUT `settings.py` IS BYTE-IDENTICAL ACROSS BOTH PROJECTS** (and `README.md`
   where the gateways genuinely differ). They name no port and no gateway. Keep it that way; a
   demo that branches on `NAME` has stopped being portable. Folder 5's one real difference —
-  Envoy resolves an `<alias>-anthropic` pass-through alias, LiteLLM calls the alias as given
-  — lives in its `settings.py`. `diff -r litellm/tests/<f> envoy/tests/<f>` is the check.
+  Agent Router resolves an `<alias>-anthropic` pass-through alias, LiteLLM calls the alias as given
+  — lives in its `settings.py`. `diff -r litellm/tests/<f> agent-router/tests/<f>` is the check.
 - **A folder that CANNOT work gets a script that proves it, not an empty folder.** Nothing
   needs one today — all seven run on both gateways. The rule was written for `mlflow/`, whose
   folders 5 and 6 probed for a missing route and PASSED while it was still missing, and it
@@ -272,7 +273,7 @@ tests/
   other unchanged. Keep it that way — a scenario that reads `gateway.name` has stopped being
   portable.
 - **The two contracts are genuinely different, and only TWO of the seven lines match** — the
-  listing and the loopback binding. Envoy lists its models like LiteLLM, and then checks no caller key and echoes the upstream model
+  listing and the loopback binding. Agent Router lists its models like LiteLLM, and then checks no caller key and echoes the upstream model
   id rather than the alias. Anything written as "LiteLLM or not-LiteLLM" is wrong about it.
 - **`04_gateway_contract.py` is the ONE script that is about its gateway**, and even it does
   not branch on the name: it checks the DECLARED table against observed behaviour, so a
@@ -315,7 +316,7 @@ date vouching for something untested.
 ```text
 ai-gateway/
 ├── README.md               the front door and the shared vocabulary
-├── COMPARISON.md           LiteLLM or Envoy: features, resources, speed, when to
+├── COMPARISON.md           LiteLLM or Agent Router: features, resources, speed, when to
 │                            pick which. THE BENCHMARK RESULTS LIVE HERE
 ├── TESTING.md              the testing handover: versions, coverage, open bugs
 ├── benchmark/              what the gateway itself costs. Calls both ports;
@@ -328,11 +329,14 @@ ai-gateway/
 │   ├── config/                 settings.yaml + <engine>.yaml + all.yaml, read-only
 │   ├── tests/                  SEVEN uv projects, one per way of calling the gateway
 │   └── README.md
-├── envoy/                  compose project `ai-gateway-envoy`   PORT 26000/26064
-│   ├── compose.yml             ONE container, no database · tei (a provider)
+├── agent-router/           compose project `ai-gateway-agent-router`
+│   │                        PORT 26000/26064, Prometheus 26070, Grafana 26080
+│   ├── compose.yml             agent-router · prometheus · grafana, no database ·
+│   │                            tei (a provider)
 │   ├── .env.example
 │   ├── config/                 <engine>.yaml — Kubernetes custom resources
 │   │                            + all.yaml, THE DEFAULT, which COPIES all seven
+│   ├── monitoring/             the usage view: scrape config, data source, dashboard
 │   ├── tests/                  the same SEVEN, all working
 │   └── README.md
 └── .claude/                this contract

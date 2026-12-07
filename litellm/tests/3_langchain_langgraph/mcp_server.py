@@ -16,7 +16,7 @@ protection and accepts only `Host: 127.0.0.1`, `localhost` and `[::1]`, so the
 gateway's request carries a host it refuses with a 421. Both container names are
 added below, and the protection stays on. EACH NAME IS LISTED TWICE because the two
 gateways send it differently, measured 2026-10-07: LiteLLM sends
-`host.containers.internal:24090`, Envoy sends `host.docker.internal` with NO port,
+`host.containers.internal:24090`, Agent Router sends `host.docker.internal` with NO port,
 and a `name:*` pattern matches only a host that carries one.
 
 WRITTEN AGAINST `FastMCP`, THE mcp 1.x API, because `langchain-mcp-adapters` caps

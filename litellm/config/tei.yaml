@@ -20,7 +20,7 @@
 #   RERANK IS COHERE-SHAPED HERE AND TEI-SHAPED UPSTREAM. A caller POSTs /rerank (or /v1/rerank,
 #   /v2/rerank) with `query` + `documents`; the `huggingface/` provider rewrites that to TEI's
 #   own `query` + `texts` and maps TEI's bare `[{index, score}]` back to Cohere's `results`.
-#   ../../envoy does no such translation — see envoy/config/tei.yaml.
+#   ../../agent-router does no such translation — see agent-router/config/tei.yaml.
 #
 #   THE KEY IS IGNORED, AND ONE IS SET ANYWAY. TEI is started without --api-key and reads no
 #   Authorization header. `sk-tei` is here because LiteLLM's providers want SOME key string.

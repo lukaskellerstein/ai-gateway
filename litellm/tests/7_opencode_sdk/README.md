@@ -21,7 +21,7 @@ uv run run_benchmark.py --aliases lms-gemma4-26b # the benchmark task, into RESU
 ## Copying this folder
 
 **`settings.py` is the one file to edit.** Every other file is byte-identical
-between the LiteLLM and Envoy copies of this folder and names no port, key or
+between the LiteLLM and Agent Router copies of this folder and names no port, key or
 model. It also carries the two settings that keep YOUR machine out of the run:
 
 - **a provider id no other OpenCode config declares.** OpenCode merges its config
@@ -52,7 +52,7 @@ JSON, never on the model's wording.
 over HTTP on the port the gateway's config names — `MCP_SERVER_PORT` in
 `settings.py` — and gives OpenCode nothing but `MCP_URL`. The tools arrive renamed,
 `bench_hardware-bench_serial` on LiteLLM and `bench-hardware__bench_serial` on
-Envoy, and `06` asserts the renamed name, so a tool that reached OpenCode any other
+Agent Router, and `06` asserts the renamed name, so a tool that reached OpenCode any other
 way fails.
 
 ## Five things worth copying

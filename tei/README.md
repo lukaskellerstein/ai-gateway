@@ -25,7 +25,7 @@ Mac. `tei.sh` is the one file the two gateways share.
 | You run | TEI does |
 |:--|:--|
 | `up` in `litellm/` | starts the embedder and the reranker, unless they already answer |
-| `up` in `envoy/` | starts the embedder only — Envoy cannot route a rerank to TEI |
+| `up` in `agent-router/` | starts the embedder only — Agent Router cannot route a rerank to TEI |
 | `up` on a config with no TEI alias (`GATEWAY_ENGINE=lms`, …) | starts nothing, and gives up what this gateway held, as `down` would |
 | `down` in either | stops each model no running gateway asked for. One started by hand is left alone |
 | `restart`, `start`, a reboot | **nothing** — Compose does not call a provider then. Run `up -d` again |
@@ -83,8 +83,8 @@ alias in both gateways — the alias names the model.
 ## What to know before you call it
 
 - **Rerank is LiteLLM only.** LiteLLM translates Cohere's `documents` to TEI's `texts` and
-  back. Envoy's one rerank route cannot reach TEI, and three ways were tried —
-  [`../envoy/config/tei.yaml`](../envoy/config/tei.yaml) has them. TEI issue
+  back. Agent Router's one rerank route cannot reach TEI, and three ways were tried —
+  [`../agent-router/config/tei.yaml`](../agent-router/config/tei.yaml) has them. TEI issue
   [#683](https://github.com/huggingface/text-embeddings-inference/issues/683) (a compatible
   route, milestone v1.10.0) would change that.
 - **`top_n` is ignored.** Through LiteLLM every document comes back, ranked. Cut the list

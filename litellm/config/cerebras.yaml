@@ -12,7 +12,7 @@
 # tokens, see ~/Projects/Github/lukaskellerstein/ai-agents-course/Version_3/01_llm_api/13_cerebras).
 #
 # IT NEEDS A KEY, from the shell, and the .env line stays blank. Without one LiteLLM keeps the
-# alias and 401s at call time — the same failure shape as the Envoy gateway on 26000.
+# alias and 401s at call time — the same failure shape as the Agent Router gateway on 26000.
 #
 # `cerebras/` IS LITELLM'S OWN PROVIDER, not `openai/` with an api_base. It knows this model:
 # its cost-map entry carries the same price and context window as Cerebras's live catalogue

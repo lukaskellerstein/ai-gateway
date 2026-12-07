@@ -1,0 +1,16 @@
+# Load every dashboard JSON in ../../dashboards, mounted at /etc/grafana/dashboards.
+# Read-only on purpose: a change made in the browser would vanish with the container,
+# so the file is the only place a panel can change.
+#
+# AFTER YOU EDIT THE JSON, `podman compose restart grafana`. Grafana polls the folder,
+# but a change made on the Mac did not reach it through the Podman mount: it served the
+# old file for over 30 s and the new one right after a restart (2026-12-06).
+apiVersion: 1
+
+providers:
+  - name: agent-router
+    type: file
+    allowUiUpdates: false
+    disableDeletion: true
+    options:
+      path: /etc/grafana/dashboards
