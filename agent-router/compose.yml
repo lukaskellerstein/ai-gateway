@@ -1,0 +1,250 @@
+# =============================================================================
+# Agent Router (formerly Agent Router) — a STANDALONE compose project.
+# http://localhost:26000. Works with both `podman compose up -d` and
+# `docker compose up -d`.
+#
+# Run it from THIS directory. Nothing above it is read, and nothing here reads
+# ../litellm.
+#
+#   cd agent-router && podman compose up -d
+#
+# THE GATEWAY IS ONE CONTAINER, ONE STOCK IMAGE, NO DATABASE. This is `aigw run` —
+# Agent Router's STANDALONE MODE, which runs a real Envoy data plane from a config
+# file with no Kubernetes and no Envoy Gateway install. The image ships the Envoy
+# binary already downloaded, so there is no build step and nothing is fetched at
+# start. Beside it run two stock services that only READ it — Prometheus and
+# Grafana, the usage view — and the TEI provider.
+#
+# THE PROJECT WAS RENAMED, THE SOFTWARE WAS NOT (2026-09-10, upstream v1.2.0 notes):
+# only the GitHub repo moved, envoyproxy/ai-gateway -> theagentrouter/agent-router.
+# The image (`envoyproxy/ai-gateway-cli`), the `aigw` CLI, the API group
+# `aigateway.envoyproxy.io` and the CRDs all keep their names, so config/ is the
+# same Kubernetes custom resources it always was. This folder was `agent-router/` until
+# 2026-12-06.
+#
+# ONE WORD IN ./.env DECIDES WHAT THIS SERVES:
+#
+#   GATEWAY_ENGINE   all | lms | unsloth | ollama | tei | openrouter | openai | cerebras
+#                    default all
+#
+# `all` IS THE DEFAULT AND SERVES EVERY ENGINE AT ONCE — 37 route rules, one
+# gateway. Name a single engine instead and only that engine's rules exist, which
+# is how you get a gateway that CANNOT reach a paid provider even by mistake.
+#
+# THERE IS NO AUTO-DISCOVERY ANYWHERE IN THIS REPO. ../litellm could generate its
+# alias list from whatever an engine held on disk until 2026-09-06; that service
+# and its module are gone. Every alias in both gateways is hand-written.
+#
+# WHAT THIS GATEWAY HAS THAT ../litellm DOES NOT:
+#   /anthropic/v1/messages    the Anthropic API, passed through or translated
+#   :26064/metrics            Prometheus metrics, and the Grafana view on 26080
+#   OpenTelemetry tracing     OpenInference spans, straight into Arize Phoenix
+#
+# WHAT IT DOES NOT HAVE, and cannot in standalone mode: caller keys, budgets and
+# spend logs in money. `QuotaPolicy` and token rate limiting need Redis plus an
+# Envoy Gateway install configured for it — the Kubernetes path — and a client
+# `apiKeyAuth` SecurityPolicy turns every route into a 500 under `aigw run`
+# (measured on v1.3.0, 2026-12-06; theagentrouter/agent-router#3016). `../litellm`
+# is still the only gateway here with spend controls.
+# =============================================================================
+
+# Distinct from ../litellm's `ai-gateway`, so both can run at once:
+# `ai-gateway-agent-router-<service>-N`. No service here keeps state that a rename
+# could orphan except `prometheus_data`, which holds only the usage history.
+name: ai-gateway-agent-router
+
+services:
+  # ---------------------------------------------------------------------------
+  # aigw — the Agent Router CLI in standalone mode.
+  #
+  # 26000 is the data plane: /v1/chat/completions, /v1/embeddings, /v1/models,
+  # /v1/decisions, /anthropic/v1/messages and /mcp. 26064 is the admin server:
+  # /metrics and /health, and nothing else — it is NOT an Envoy admin port.
+  #
+  # THE IMAGE CARRIES ITS OWN HEALTHCHECK (`aigw healthcheck`, which GETs
+  # localhost:1064/health), so none is declared here. `compose ps` reports it.
+  #
+  # IT RUNS AS nonroot (uid 65532) and writes its generated Envoy Gateway config,
+  # extproc config and logs under /home/nonroot/.local/state/aigw/runs/0/. The
+  # image sets AIGW_RUN_ID=0 so that path is predictable; `compose exec` cannot
+  # read it, because the image is distroless and has no shell. Use
+  # `compose logs agent-router` instead.
+  # ---------------------------------------------------------------------------
+  agent-router:
+    # WHY:            `:latest` is NOT a release. On 2026-12-06 it was a v1.4.0 development
+    #                 build from 2026-12-03, so `up` after a pull ran unreleased code
+    # PROVEN:         2026-12-06: `aigw version` in this tag prints v1.3.0 (Envoy 1.40.2).
+    #                 Every config here starts on it, and folders 1-6 of tests/ pass
+    # TRIED AND REJECTED: a digest pin. The tag is a release and never moves; a digest
+    #                 would hide the version from anyone reading this line
+    image: docker.io/envoyproxy/ai-gateway-cli:v1.3.0
+    restart: unless-stopped
+    # WHICH ALIASES THIS GATEWAY SERVES, in one filename built from ONE word in
+    # .env. config/ carries one self-contained file per engine:
+    #
+    #   config/all.yaml         37 rules: everything below       THE DEFAULT
+    #   config/lms.yaml         5 aliases: 4 chat, 1 embedder      free
+    #   config/unsloth.yaml     6 aliases: 5 chat, 1 embedder      free
+    #   config/ollama.yaml      3 aliases: 2 chat, 1 embedder      free
+    #   config/tei.yaml         1 alias:  1 embedder               free
+    #   config/openrouter.yaml  2 aliases: 2 chat                  PAID
+    #   config/openai.yaml      3 aliases: 2 chat, 1 embedder      PAID
+    #   config/cerebras.yaml    1 alias:  1 chat                   PAID
+    #
+    # Plus an `-anthropic` rule for every chat alias — 16 in all.yaml.
+    #
+    # `aigw run` TAKES ONE FILE PATH — not a directory, not a repeated flag
+    # (checked against `aigw run --help`, 2026-09-06) — and Agent Router's config has no
+    # `include:` mechanism. So config/all.yaml COPIES the seven files rather than
+    # referencing them, and AN ALIAS IS THREE EDITS: the other gateway's list,
+    # this engine's file, and all.yaml. Nothing checks that you did all three.
+    #
+    # A TYPO IS A CLEAN CRASH: the file does not exist and aigw exits saying so.
+    #
+    # THE MOUNT IS /etc/aigw AND NOT /app. `/app` IS THE BINARY in this image —
+    # the Dockerfile copies the CLI to /app and sets it as the entrypoint — so
+    # mounting a directory there replaces the program with a folder.
+    command: ["run", "/etc/aigw/${GATEWAY_ENGINE:-all}.yaml"]
+    # WHY:            a bare "26000:1975" publishes on EVERY interface, and this gateway
+    #                 checks no caller — so on the Mac's network address anyone could call
+    #                 every model and every tool behind /mcp. 26064 carries /metrics
+    # SCOPE:          every caller. Containers are unaffected — they reach these ports as
+    #                 host.containers.internal, which lands on the host's 127.0.0.1
+    # PROVEN:         2026-10-07, Podman 5 + gvproxy: the network address refused, localhost
+    #                 and host.containers.internal from a container both answered
+    # GUARDED BY:     tests/2_openai_client/04_gateway_contract.py, `loopback only` — it
+    #                 tries every port in PUBLISHED_PORTS in that folder's settings.py
+    ports:
+      - "127.0.0.1:26000:1975"
+      - "127.0.0.1:26064:1064"
+    volumes:
+      - ./config:/etc/aigw:ro
+    extra_hosts:
+      # The three local engines run natively on the host and bind 127.0.0.1 only.
+      # The config files address them as host.docker.internal.
+      #
+      # UPSTREAM'S OWN COMPOSE NOTES THAT THE `localhost:host-gateway` TRICK DOES
+      # NOT WORK WITH aigw, which is why the config names host.docker.internal
+      # explicitly rather than localhost.
+      - "host.docker.internal:host-gateway"
+      - "host.containers.internal:host-gateway"
+    environment:
+      # aigw substitutes ${VAR} in the config file before parsing it, which is how
+      # a key reaches a Secret without ever being written to disk here. A missing
+      # variable substitutes EMPTY and the route then fails at call time with the
+      # provider's own 401 — the same failure shape as ../litellm.
+      UNSLOTH_API_KEY: ${UNSLOTH_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
+      # THIS IS THE ONLY WAY TO SEE ANYTHING PER-REQUEST IN THE LOG. Envoy runs as a
+      # child of aigw, and with this off its stdout — which is where the JSON access
+      # log goes — lands in a file inside the container that no shell can read,
+      # because the image is distroless. `compose logs agent-router` then shows the
+      # startup lines and nothing else, however much traffic you send. Token counts
+      # per alias and per project are on 26064/metrics either way.
+      # Verified 2026-09-04, both ways round.
+      #
+      # SET IT TO `true` AND YOU GET BOTH: one JSON access line per request
+      # (model, token counts, status, duration) AND aigw's own debug dump, which
+      # carries the FULL PROMPT AND RESPONSE with only the Authorization header
+      # redacted. That is this gateway's Logs tab, and it is also why it is off
+      # by default.
+      #
+      # `false` AND NOT EMPTY, DELIBERATELY. aigw parses this as a bool flag and
+      # rejects an empty string — `${AIGW_DEBUG:-}` makes it crash-loop on
+      # `--debug: bool value must be true, 1, yes, false, 0 or no but got ""`
+      # before it reads one line of config. The other variables here are strings
+      # and are happy blank; this one is not.
+      AIGW_DEBUG: ${AIGW_DEBUG:-false}
+      # WHY:            the usage view per project. A caller that sends `x-project: <name>`
+      #                 gets its tokens counted under that name: this turns the header into
+      #                 a `project` label on every gen_ai_* metric at 26064/metrics, which
+      #                 Prometheus keeps and Grafana sums per project
+      # SCOPE:          every route. A request without the header still counts, with no label
+      # PROVEN:         2026-12-06, v1.3.0: three embeddings with `x-project: alpha`, one with
+      #                 `beta` and one with none came back as `project="alpha"`, `project="beta"`
+      #                 and an unlabelled series; Grafana summed them to the same 27, 3 and 6
+      # GUARDED BY:     nothing automated — no test reads 26064. `curl -s localhost:26064/metrics
+      #                 | grep 'project='` after one call with the header is the check
+      # IT IS A LABEL, NOT AUTHENTICATION: any caller can send any name, and nothing
+      # here checks it. Tokens only — Agent Router prices nothing, so there is no USD.
+      OTEL_AIGW_METRICS_REQUEST_HEADER_ATTRIBUTES: x-project:project
+
+  # ---------------------------------------------------------------------------
+  # The usage view: Prometheus keeps the gateway's token counts, Grafana draws them.
+  # ---------------------------------------------------------------------------
+  # Two stock images that only READ the gateway: Prometheus scrapes the admin port
+  # inside the compose network, Grafana reads Prometheus. Neither can change what the
+  # gateway serves, and the gateway does not depend on either.
+  #
+  # No `profiles:` — they start with every `up`, because this repo does not use
+  # profiles (the directory is the switch). Each costs a container and some memory.
+  #
+  # BOTH ARE PUBLISHED ON 127.0.0.1 ONLY, like the gateway, and for the same reason:
+  # Grafana lets an anonymous visitor in, and the metrics name every project.
+  prometheus:
+    image: docker.io/prom/prometheus:v3.16.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # A year of usage and a month to compare it with. The default is 15 days,
+      # too short for "what did this project use last month".
+      - --storage.tsdb.retention.time=400d
+    ports:
+      - "127.0.0.1:26070:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # THE USAGE HISTORY, and the one volume in this project. The gateway's own
+      # counters reset with its container; this is what survives a `down`.
+      # `down -v` deletes it — usage history only, no keys, no config.
+      - prometheus_data:/prometheus
+
+  grafana:
+    image: docker.io/grafana/grafana:13.3.2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:26080:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    environment:
+      # Open the dashboard with no login. A Viewer can read every panel and change
+      # nothing; the data source and the dashboard come from ./monitoring, so there
+      # is nothing to keep. No credential is written here: the admin account keeps
+      # Grafana's built-in default, which is reachable from this Mac only.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/agent-router.json
+      # Nothing leaves this machine because someone opened a dashboard.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+
+  # ---------------------------------------------------------------------------
+  # TEI — the embedder, on the HOST and not in a container.
+  # ---------------------------------------------------------------------------
+  # A provider service: compose runs ../tei/tei.sh on the Mac instead of starting a
+  # container, because TEI reaches the GPU only through Metal and a container here
+  # gets Vulkan alone. `up` starts each model whose port does not answer; `down`
+  # stops a model once no gateway that asked for it is left. A config that names no
+  # TEI alias (GATEWAY_ENGINE=lms, …) starts nothing. ../tei/tei.sh is the one file
+  # the two gateways share, and it carries the measurements.
+  #
+  # RUN COMPOSE FROM THIS FOLDER: the path is relative to where you stand, so
+  # `-f agent-router/compose.yml` from the repo root fails. `compose restart` does
+  # not call it either — after a restart or a reboot, `up -d` again brings TEI back.
+  #
+  # NOTHING DEPENDS ON IT, ON PURPOSE: if TEI fails, `up` exits 1 and says why, and
+  # agent-router starts anyway — only the tei-* alias is missing.
+  tei:
+    provider:
+      type: ../tei/tei.sh
+      options:
+        engine: ${GATEWAY_ENGINE:-all}
+        models: embed                   # not rerank: aigw cannot route one to TEI, config/tei.yaml
+
+volumes:
+  prometheus_data:

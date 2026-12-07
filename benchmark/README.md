@@ -46,8 +46,8 @@ Each of these is a way the comparison could have lied:
 | **warm-up** | one discarded round per scenario, per gateway |
 
 > **`max_tokens` is the control that matters most.** LiteLLM stores a `max_tokens`
-> on every route and Envoy stores none. A body that omits it therefore asks
-> **LiteLLM to do less work** — it would stop at 4096 tokens while Envoy ran on.
+> on every route and Agent Router stores none. A body that omits it therefore asks
+> **LiteLLM to do less work** — it would stop at 4096 tokens while Agent Router ran on.
 > Sending an explicit ceiling makes the work identical, and the `completion tokens`
 > column proves it did: every gateway returns the same count.
 
@@ -60,7 +60,7 @@ Four scenarios, plus streaming:
 | `tiny` | a two-token reply — the **fixed overhead** of a round trip, with generation out of the way |
 | `chat` | a one-sentence answer |
 | `tools` | a tool schema in, a structured `tool_calls` reply out — the most *translated* part of an OpenAI body |
-| `long-prompt` | a ~4 KB prompt, big enough to matter to Envoy's `bufferLimit` |
+| `long-prompt` | a ~4 KB prompt, big enough to matter to Agent Router's `bufferLimit` |
 | `streaming` | **time to first token**, which is the number a buffering proxy would destroy |
 
 Reported per scenario: min, median, p90, max, and the **completion tokens** — a
@@ -77,7 +77,7 @@ and the id is discovered from a gateway that echoes it back rather than hardcode
 ## Two things it checks before it trusts itself
 
 1. **That both are on the same engine.** Each project reads its own `.env` and
-   nothing keeps them in step. Envoy returns the upstream model id in
+   nothing keeps them in step. Agent Router returns the upstream model id in
    `response.model`; if it disagrees with the direct row, the run says so loudly
    and the table below it means nothing. (LiteLLM echoes the alias by design, so
    its upstream id is not visible this way.)

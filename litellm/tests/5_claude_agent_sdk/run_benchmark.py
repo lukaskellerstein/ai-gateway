@@ -71,7 +71,7 @@ TOKEN_DELTAS = {"text_delta", "thinking_delta", "input_json_delta"}
 
 # LMSTUDIO COUNTS THE CACHE INSIDE `input_tokens`. Anthropic's own API does not: there
 # `input_tokens` is only the part NOT read from the cache, and the prompt is the sum of
-# the three counts. LMStudio's /v1/messages — what Envoy's `-anthropic` alias reaches —
+# the three counts. LMStudio's /v1/messages — what Agent Router's `-anthropic` alias reaches —
 # reports the whole prompt as `input_tokens` and the reused part beside it: one
 # 1164-token prompt sent twice came back as input_tokens 1164 both times,
 # cache_read_input_tokens 2 and then 1024 (2026-09-30). Summing would count the cached

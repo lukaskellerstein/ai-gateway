@@ -18,8 +18,11 @@
 # config/lukas.yaml on either gateway. These describe one laptop and would be wrong on
 # another, which is the whole reason they are not tracked. The two must be kept in step by
 # hand — neither gateway reads the other's.
-litellm/config/lukas.yaml
-envoy/config/lukas.yaml
+#
+# `**/` AND NOT ONE LINE PER FOLDER, so a renamed gateway folder stays covered. The
+# folder `envoy/` became `agent-router/` on 2026-12-06, and a checkout that still holds
+# the old envoy/config/lukas.yaml must not see it turn up as a file to commit.
+**/config/lukas.yaml
 
 # Each gateway's tests/ is its own uv project. The lockfile IS tracked; the
 # environment it builds is not.

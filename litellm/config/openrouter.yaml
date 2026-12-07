@@ -14,7 +14,7 @@
 # `cheap` cannot tell it is not free.
 #
 # IT NEEDS A KEY, and the key is personal, so it arrives from the shell and the line in .env
-# stays blank. With no key LiteLLM keeps the alias and answers 401 at call time, and the Envoy
+# stays blank. With no key LiteLLM keeps the alias and answers 401 at call time, and the Agent Router
 # gateway on 26000 does the same. Nothing complains while either gateway boots.
 #
 # OPENROUTER IS A BROKER, NOT A MODEL HOST. One model id is served by several upstream
@@ -90,8 +90,8 @@ model_list:
   # The cost of the pair is a 429 when Google AI Studio is at its limit, and that is the
   # intended trade: a visible failure over an invisible one.
   #
-  # ENVOY CANNOT EXPRESS THIS PIN — it has no equivalent of extra_body — so this alias is
-  # deliberately absent from envoy/config/openrouter.yaml and 404s on 26000. An unpinned copy
+  # AGENT ROUTER CANNOT EXPRESS THIS PIN — it has no equivalent of extra_body — so this alias is
+  # deliberately absent from agent-router/config/openrouter.yaml and 404s on 26000. An unpinned copy
   # there would look like this route while carrying the failure the pin exists to stop.
   - model_name: openrouter-gemma4-26b-free
     litellm_params:

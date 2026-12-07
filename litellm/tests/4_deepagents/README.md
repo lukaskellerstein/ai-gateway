@@ -24,7 +24,7 @@ uv run run_benchmark.py               # the shared benchmark task; writes RESULT
 health probe — and the two settings every request carries: the thinking level
 (`reasoning_effort`, `medium` unless `AI_GATEWAY_REASONING_EFFORT` says otherwise)
 and, on a gateway that stores none, a token ceiling. Every other file is
-byte-identical between `litellm/` and `envoy/`, and none imports anything outside
+byte-identical between `litellm/` and `agent-router/`, and none imports anything outside
 this folder.
 
 `run_benchmark.py` runs the task every folder shares (its shared part, never edited
@@ -54,7 +54,7 @@ model that invents an answer instead of using the feature fails.
 over HTTP on the port the gateway's config names — `MCP_SERVER_PORT` in
 `settings.py` — and gives the agent nothing but `MCP_URL`. The tools arrive renamed,
 `bench_hardware-bench_serial` on LiteLLM and `bench-hardware__bench_serial` on
-Envoy, and `08` asserts the renamed name, so a tool that reached the agent any other
+Agent Router, and `08` asserts the renamed name, so a tool that reached the agent any other
 way fails.
 
 ## Four things measured here, all 2026-09-04
@@ -98,6 +98,6 @@ way fails.
 ```
 
 **Every `.py` file but `settings.py` is byte-identical to
-`../../../envoy/tests/4_deepagents/`.** Both gateways speak the same OpenAI
+`../../../agent-router/tests/4_deepagents/`.** Both gateways speak the same OpenAI
 protocol here, so `settings.py` differs only where the gateways do: the port, the
 key, the health probe and the ceiling.

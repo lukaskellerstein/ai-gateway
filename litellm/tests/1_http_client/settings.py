@@ -1,7 +1,7 @@
 """How this folder calls the gateway — THE ONE FILE TO EDIT WHEN YOU COPY IT. LITELLM.
 
 Every other file in this folder is byte-identical to the same folder in
-../../../envoy/tests, and none of them names a port, a key or a model. They read
+../../../agent-router/tests, and none of them names a port, a key or a model. They read
 this file. So to use this folder in another project: copy it, edit this file.
 
 Standard library only: this folder has no dependencies at all.
@@ -28,7 +28,7 @@ MODEL = os.environ.get("AI_GATEWAY_MODEL") or "lms-gemma4-e4b"
 
 # SEND THE THINKING LEVEL EVERY TIME. Qwen 3.8's template defaults to `xhigh`, where one
 # agent step took 693 s and answered nothing (2026-09-30); LiteLLM stores `medium` on
-# its Qwen routes, Envoy stores nothing, so a caller that sends the level gets the same
+# its Qwen routes, Agent Router stores nothing, so a caller that sends the level gets the same
 # answer on both. Gemma ignores it. An empty AI_GATEWAY_REASONING_EFFORT sends none.
 REASONING_EFFORT = os.environ.get("AI_GATEWAY_REASONING_EFFORT", "medium") or None
 

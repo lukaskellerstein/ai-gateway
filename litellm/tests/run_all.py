@@ -10,7 +10,7 @@ whichever venv is missing, so a fresh clone needs no `uv sync` first.
     uv run run_all.py --verbose
 
 IT DRIVES 24000 AND NOTHING ELSE. Each gateway is a standalone compose project, so
-the Envoy suite is `../../envoy/tests/`, and NOTHING ANYWHERE compares the two —
+the Agent Router suite is `../../agent-router/tests/`, and NOTHING ANYWHERE compares the two —
 see the note in README.md.
 
 THIS SCRIPT HAS NO DEPENDENCIES, and must not grow any: it is the entry point that

@@ -4,7 +4,7 @@ TWO THINGS ARE CHECKED HERE, and the first is a regression guard.
 
 **A thinking-enabled conversation must survive turn two.** The model reasons, the
 gateway returns the reasoning as a `thinking` block, and the SDK sends that block
-back inside the next request. That round trip is what used to fail: on Envoy's
+back inside the next request. That round trip is what used to fail: on Agent Router's
 translated route the block lands in an OpenAI body, where a `content` part may
 only be `text` or `image_url`, and the ENGINE answers
 `400 messages.N.content.str`. It failed about one run in five, because the model
@@ -18,7 +18,7 @@ difference between the two gateways, so it is DECLARED as
 `THINKING_REACHES_CLIENT` in settings.py and checked here rather than described in
 prose. Measured 2026-09-04 on the same engine with the same prompt:
 
-    Envoy    the `-anthropic` alias does not translate, so the engine's own
+    Agent Router    the `-anthropic` alias does not translate, so the engine's own
              thinking block arrives whole
     LiteLLM  `/v1/chat/completions` gives 1115 characters of `reasoning_content`
              and `/v1/messages` gives `content: []` — an EMPTY 200

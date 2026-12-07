@@ -86,7 +86,7 @@ def plain_call(model: str) -> str:
             {"role": "system", "content": "You are a helpful assistant."},
             {"role": "user", "content": QUESTION},
         ],
-        # The thinking level on both gateways, plus a `max_tokens` ceiling on Envoy,
+        # The thinking level on both gateways, plus a `max_tokens` ceiling on Agent Router,
         # which stores none on its routes. See settings.py.
         **body_extras(model),
     }
@@ -133,7 +133,7 @@ def streaming_call(model: str) -> str:
             # THIS file about a failure that happened in the gateway.
             if "error" in frame:
                 raise StreamingUnsupported(json.dumps(frame["error"]))
-            # `choices` CAN BE EMPTY. Envoy's last frame carries token usage and no
+            # `choices` CAN BE EMPTY. Agent Router's last frame carries token usage and no
             # choice at all, so `frame["choices"][0]` is an IndexError on a
             # perfectly correct stream. Skip such a frame rather than indexing it.
             choices = frame.get("choices") or []

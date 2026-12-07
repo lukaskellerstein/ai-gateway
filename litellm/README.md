@@ -1,7 +1,7 @@
 # litellm — the primary gateway, on port 24000
 
 A standalone compose project. Run it from **this** directory; nothing above it is read, and
-nothing here reads `../envoy`.
+nothing here reads `../agent-router`.
 
 ```bash
 cp .env.example .env      # the default serves EVERY engine at once
@@ -14,7 +14,7 @@ curl -fsS http://localhost:24000/health/readiness   # -> {"status":"healthy","db
 
 **This is the gateway your projects should call.** It is the only one with virtual keys, spend
 logs, budget ceilings, `/v1/messages` and an admin UI. The alias names are shared with
-`../envoy`; the table of what they point at is in [`../README.md`](../README.md).
+`../agent-router`; the table of what they point at is in [`../README.md`](../README.md).
 
 Two services: `postgres` (keys, spend, ceilings — no published port) and `litellm` itself.
 
@@ -44,7 +44,8 @@ print(r.choices[0].message.content)
 | `POST` | `/v1/chat/completions` | any key | the OpenAI route |
 | `POST` | `/v1/messages` | any key | the Anthropic route — what Claude Code drives |
 | `POST` | `/v1/embeddings` | any key | the running engine's `*-embed` alias |
-| `POST` | `/rerank` `/v1/rerank` `/v2/rerank` | any key | Cohere-shaped rerank on `tei-bge-reranker-m3`. **Envoy has no equivalent** — `../envoy/config/tei.yaml`. `top_n` is ignored |
+| `POST` | `/rerank` `/v1/rerank` `/v2/rerank` | any key | Cohere-shaped rerank on `tei-bge-reranker-m3`. **Agent Router has no equivalent** — `../agent-router/config/tei.yaml`. `top_n` is ignored |
+| `POST` | `/v1/decisions` | any key | one probability per question about one input. **Hosted providers only** — a local alias gets `Unknown Decisions provider`. `openai-gpt6-luna` answered, 2026-12-07; `tests/2_openai_client/run_decisions.py` makes that one paid call |
 | `POST` | `/mcp` | any key, as `x-litellm-api-key` | the MCP servers behind the gateway ([below](#mcp-servers-behind-the-gateway)) |
 | `GET` | `/health/readiness` | none | `{"status":"healthy","db":"connected"}` — **the probe to use** |
 | `GET` | `/health/liveliness` | none | `"I'm alive!"` — the process is up, nothing more |
@@ -74,7 +75,7 @@ the cloud", not money anyone was billed — anything summing `/spend/logs` has t
 the two it reports. Setting both `*_cost_per_token` values to `0` turns it off, at the cost of
 ceilings no longer applying locally.
 
-**This is the one feature no other gateway here has.** `../envoy` checks no caller key at all,
+**This is the one feature no other gateway here has.** `../agent-router` checks no caller key at all,
 and its budget equivalent — `QuotaPolicy` and token rate limiting — needs Redis and a full
 Envoy Gateway install, which is the Kubernetes path this repo does not take.
 
@@ -83,7 +84,7 @@ Envoy Gateway install, which is the Kubernetes path this repo does not take.
 Claude Code speaks the Anthropic Messages API and nothing else. LiteLLM exposes
 `/v1/messages` and translates it to whatever the alias points at, so Claude Code can drive
 any model here and never learns it is not talking to Anthropic. **This is the simpler of the
-two paths** — `../envoy` serves `/anthropic/v1/messages`, but only on a separate
+two paths** — `../agent-router` serves `/anthropic/v1/messages`, but only on a separate
 `<alias>-anthropic` pass-through route, for the reason its README gives.
 
 | Variable | Value | Why |
@@ -170,8 +171,9 @@ MultiServerMCPClient({"gateway": {
 | a server name | no `-` in it, because `-` is the separator |
 | caching | none — every client listing reaches the server (2026-10-07) |
 
-Each agent folder in `tests/` calls a tool through it. Codex lists the tools and does not
-call them on a local alias — openai/codex#19871, the same as without a gateway.
+Each agent folder in `tests/` calls a tool through it. Codex calls one on a local alias only
+where the engine reads its `namespace` tool — openai/codex#19871, the same as without a
+gateway. Unsloth does since 2026.11.13 (2026-12-07).
 
 ## Configuration
 
@@ -200,7 +202,7 @@ the alias prefix already says which is which. With `all`, the three paid engines
 
 | Variable | Default | Used by |
 |:--|:--|:--|
-| `GATEWAY_ENGINE` | `all` | **which engine this gateway serves** — `all`, or one of `lms`, `unsloth`, `ollama`, `tei`, `openrouter`, `openai`, `cerebras`. Not a list of your own: `all` is a real file, `config/all.yaml`. It is this project's alone — `../envoy` has its own, and nothing checks that they agree |
+| `GATEWAY_ENGINE` | `all` | **which engine this gateway serves** — `all`, or one of `lms`, `unsloth`, `ollama`, `tei`, `openrouter`, `openai`, `cerebras`. Not a list of your own: `all` is a real file, `config/all.yaml`. It is this project's alone — `../agent-router` has its own, and nothing checks that they agree |
 | `LITELLM_MASTER_KEY` | `sk-litellm-master` | the admin credential. **Change it for anything but a laptop** |
 | `LM_STUDIO_API_BASE` | `http://host.containers.internal:1234/v1` | every `lms-*` alias |
 | `UNSLOTH_API_BASE` | `http://host.containers.internal:8888/v1` | every `unsloth-*` alias |
@@ -237,7 +239,7 @@ The provider for each alias is in the root [`README.md`](../README.md) § The al
 | `openrouter/` | works | works — not in the bridge set | works |
 
 **`huggingface/` is a fourth provider with one route of its own: `/rerank`.** It serves only
-`tei-bge-reranker-m3`, and it is the reason LiteLLM can rerank where Envoy cannot. It takes
+`tei-bge-reranker-m3`, and it is the reason LiteLLM can rerank where Agent Router cannot. It takes
 Cohere's `documents` from the caller, sends TEI's `texts` to `<TEI_RERANK_API_BASE>/rerank`,
 and maps TEI's bare `[{index, score}]` back to Cohere's `results`. **It drops `top_n`**: a
 caller asking for 2 of 3 got all 3, ranked. `/rerank`, `/v1/rerank` and `/v2/rerank` answered
@@ -293,7 +295,7 @@ goes red without it. **`lms-qwen38-27b` is the one `lms-*` alias on `openai/`**,
 `/v1/responses` only was the first idea and does not work — LiteLLM's router does not pick a
 deployment by `model_info.supported_endpoints`, so it would send Codex to either at random.
 **Unsloth's own `/v1/messages` ignores `output_config.effort` with no gateway in the path**,
-so that row is the engine, not LiteLLM. Envoy passes the field through untouched on every
+so that row is the engine, not LiteLLM. Agent Router passes the field through untouched on every
 route.
 
 **Both Qwen routes also store `reasoning_effort: medium`**, the level for a caller who sends
@@ -301,7 +303,7 @@ none or whose level is dropped. A level the caller sends still wins: `xhigh` and
 and 50 as before. It is what stopped Claude Code's main turns reaching Qwen at `xhigh`
 (live Claude sessions, 2026-09-30): at `medium` all 6 engine requests arrived at `medium`, and
 at `low` 2 of 3 arrived at `low` and 1 at this default. `05_reasoning_effort.py` checks it
-against `default_effort` in `tests/2_openai_client/settings.py`. **Envoy stores no default** — `../envoy/README.md` § Send
+against `default_effort` in `tests/2_openai_client/settings.py`. **Agent Router stores no default** — `../agent-router/README.md` § Send
 `reasoning_effort` to a Qwen alias.
 
 ### What the client is told about the cache
@@ -317,7 +319,7 @@ cached_tokens=N`. What reaches the client depends on the route (measured
 | `/v1/responses` on `openai/` | reported — 80% over a Codex session on `lms-qwen38-27b` |
 
 So a budget ceiling on local traffic charges every cached token as a full one here, and
-LiteLLM's Logs tab says nothing about the cache. Envoy reports it on its native routes —
+LiteLLM's Logs tab says nothing about the cache. Agent Router reports it on its native routes —
 root `COMPARISON.md` § Does the prompt cache hold.
 
 **If a client ever needs the opposite of a global flag, do not flip it.** Give that alias its
@@ -381,7 +383,7 @@ It is not tracked because it describes one disk. On another machine it would be 
 model list is not something two people can share. Keep the same shape for your own: name it
 after yourself, add it to `.gitignore`, and it works with no other change.
 
-**`../envoy/config/lukas.yaml` is the same vocabulary for the other gateway**, and neither
+**`../agent-router/config/lukas.yaml` is the same vocabulary for the other gateway**, and neither
 file reads the other. Add a model in one and add it in the other, or the name answers on
 24000 and 404s on 26000.
 
@@ -401,7 +403,7 @@ It took three things with it that were worth losing:
 - **A second, generated vocabulary.** What a gateway serves is now readable from the files in
   `config/` alone, on any machine, without running anything.
 
-**Do not propose bringing it back.** `../envoy` never had it — its config is Kubernetes custom
+**Do not propose bringing it back.** `../agent-router` never had it — its config is Kubernetes custom
 resources, which needs another renderer, and the aigw image is distroless with no Python to run
 one in.
 
@@ -428,18 +430,18 @@ uv run run_all.py --model ollama-gemma4-e4b     # any alias, everywhere
 | `6_codex_sdk` | a `model_providers` override → **`/v1/responses`** |
 | `7_opencode_sdk` | an `@ai-sdk/openai-compatible` provider |
 
-**All seven run here, and all seven run on `../envoy` too.** They run differently: folder 5
-there needs an `<alias>-anthropic` pass-through route, because Envoy translates the Anthropic
+**All seven run here, and all seven run on `../agent-router` too.** They run differently: folder 5
+there needs an `<alias>-anthropic` pass-through route, because Agent Router translates the Anthropic
 body and this gateway does not.
 
 It drives **this gateway only**. `2_openai_client/04_gateway_contract.py` asserts the five
 claims `common.py` makes about how to call it — that a bad key gets 401, that `/models` lists
 the aliases, that `response.model` echoes the alias, that `/model/info` exposes each route's
-stored ceiling, and that this Mac's network address refuses the port. `../envoy/tests/`
+stored ceiling, and that this Mac's network address refuses the port. `../agent-router/tests/`
 declares its own five, and two of them match.
 
 Each folder's own `settings.py` holds its URL, key, default alias and thinking level — the
-one file that differs from `../envoy/tests/`, and the one to edit when you copy the folder.
+one file that differs from `../agent-router/tests/`, and the one to edit when you copy the folder.
 Each folder's `run_benchmark.py` measures that client per model and writes its `RESULTS.md`.
 
 What is deliberately not covered is in [`tests/README.md`](tests/README.md).
@@ -460,7 +462,7 @@ response included. **Look there before changing configuration.**
 | `unsloth-*` 401s | `UNSLOTH_API_KEY` was blank when `up -d` ran | export it, run `up -d` again |
 | An `ollama-*` call that was fast a few minutes ago is slow again | Ollama evicted the idle model | expected — `ollama ps`, or raise `OLLAMA_KEEP_ALIVE` |
 | `ollama-*` says `model not found` | the tag is not pulled | `ollama pull <tag>` — the ids are in [`config/ollama.yaml`](config/ollama.yaml) |
-| An alias answers here and 404s on 26000 | `openrouter-gemma4-26b-free` does this **by design**. Otherwise you added it to `config/` only | add the `AIGatewayRoute` rule to `../envoy/config/<engine>.yaml` and `up -d` there |
+| An alias answers here and 404s on 26000 | `openrouter-gemma4-26b-free` does this **by design**. Otherwise you added it to `config/` only | add the `AIGatewayRoute` rule to `../agent-router/config/<engine>.yaml` and `up -d` there |
 | An alias 404s after you changed `GATEWAY_ENGINE` | you named one engine, so every other engine's aliases are absent | `curl /model/info` for the names this config serves, or set `GATEWAY_ENGINE=all` |
 | `litellm` restarts in a loop | `GATEWAY_ENGINE` is misspelled | `podman compose logs litellm` — it names the config file it could not open |
 | A stale `GATEWAY_DISCOVERY` line in your `.env` | auto-discovery went on 2026-09-06; compose no longer reads it | inert, but delete the line |

@@ -16,7 +16,7 @@ WHAT IS HELD CONSTANT, and each of these is a way the comparison could have lied
     the model       one alias, and the upstream id is READ BACK and compared
     the body        byte-identical messages, temperature 0
     max_tokens      SENT EXPLICITLY to both. This one is not optional: LiteLLM
-                    stores a route default and Envoy stores none, so a body with
+                    stores a route default and Agent Router stores none, so a body with
                     no ceiling asks LiteLLM to do LESS WORK than the other
     the order       round-robin, so no gateway gets the cold first call
     the warm-up     one discarded round per scenario, per gateway
@@ -57,11 +57,11 @@ import urllib.request
 # ---------------------------------------------------------------------------
 
 # The ports are the documented ones and are not read from any project's files —
-# see the note at the top. `key` is a placeholder on Envoy, which checks none, and
+# see the note at the top. `key` is a placeholder on Agent Router, which checks none, and
 # that difference is itself worth seeing in the table.
 GATEWAYS = [
     ("litellm", "http://localhost:24000/v1", os.environ.get("AI_GATEWAY_KEY") or "sk-litellm-master"),
-    ("envoy", "http://localhost:26000/v1", "no-key-needed"),
+    ("agent-router", "http://localhost:26000/v1", "no-key-needed"),
 ]
 
 # The engine itself, with no gateway in front. Only added when the shell carries a
@@ -129,7 +129,7 @@ def scenarios(alias: str) -> dict[str, dict]:
             "max_tokens": MAX_TOKENS,
             "temperature": 0,
         },
-        # A ~4 KB prompt. Envoy's ClientTrafficPolicy raises a 32 KiB buffer limit
+        # A ~4 KB prompt. Agent Router's ClientTrafficPolicy raises a 32 KiB buffer limit
         # to 50Mi for exactly this reason, so a body big enough to matter belongs
         # in the comparison.
         "long-prompt": {
@@ -240,10 +240,10 @@ def targets(alias: str, include_direct: bool) -> list[tuple[str, str, str, str]]
 def upstream_model_id(alias: str) -> str | None:
     """The engine's OWN model id, read back from a gateway that echoes it.
 
-    Envoy returns the upstream id in `response.model`; LiteLLM returns the alias.
-    So one short call to Envoy names the model the direct row must ask for — and,
+    Agent Router returns the upstream id in `response.model`; LiteLLM returns the alias.
+    So one short call to Agent Router names the model the direct row must ask for — and,
     incidentally, proves the alias resolves to a real model rather than to a name
-    only the gateway knows. With Envoy down, the direct row is skipped.
+    only the gateway knows. With Agent Router down, the direct row is skipped.
     """
     for name, url, key in GATEWAYS:
         if name == "litellm":

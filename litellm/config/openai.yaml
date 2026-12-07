@@ -13,7 +13,7 @@
 # opposite of the truth.
 #
 # IT NEEDS A KEY, from the shell, and the .env line stays blank. Without one LiteLLM keeps
-# the alias and 401s at call time — the same failure shape as the Envoy gateway on 26000.
+# the alias and 401s at call time — the same failure shape as the Agent Router gateway on 26000.
 #
 # `max_tokens` IS THE WRONG PARAMETER FOR THESE MODELS, AND ONLY THIS GATEWAY HIDES IT —
 # FROM LITELLM v1.102.0 ON. gpt-6-luna and gpt-6.1-terra reject it outright — "Unsupported
@@ -28,7 +28,7 @@
 #   /v1/responses + max_output_tokens    200      200
 #   /v1/messages (Claude Code's route)   400      200, `thinking` included
 #   OpenCode (`max_tokens`)              —        200
-# A PULL OF `main-stable` THAT LANDS BELOW v1.102.0 BRINGS THE 400s BACK. Envoy on 26000
+# A PULL OF `main-stable` THAT LANDS BELOW v1.102.0 BRINGS THE 400s BACK. Agent Router on 26000
 # forwards `max_tokens` unchanged, so a body carrying it 400s there; its `-anthropic` twin
 # translates Anthropic's ceiling correctly, and 400s on a body carrying `thinking`
 # (TESTING.md §5.2). `max_completion_tokens` works on both gateways, so a caller driving

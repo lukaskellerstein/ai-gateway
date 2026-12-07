@@ -39,7 +39,7 @@ def scenario(gateway: Gateway, model: str) -> str:
         ],
         # The per-gateway calling contract from settings.py. It matters most here:
         # the request body is large, and a vision model that describes an image
-        # often reasons first — so a missing ceiling on Envoy is the difference
+        # often reasons first — so a missing ceiling on Agent Router is the difference
         # between an answer and empty content.
         **gateway.body_extras,
     )

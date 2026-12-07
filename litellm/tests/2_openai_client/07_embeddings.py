@@ -11,7 +11,7 @@ NOMIC WANTS A TASK PREFIX on every input — `search_query: ` or `search_documen
 and no engine adds one, so the inputs below carry it. Other embedders ignore it.
 
 NOTHING FROM body_extras GOES ALONG: a ceiling and a thinking level are chat fields,
-and Envoy would pass them straight to an embedder that has neither.
+and Agent Router would pass them straight to an embedder that has neither.
 
 Measured 2026-10-08, `tei-nomic-embed`, both gateways: 768 dimensions.
 

@@ -1,13 +1,13 @@
 """How this folder calls the gateway — THE ONE FILE TO EDIT WHEN YOU COPY IT. LITELLM.
 
 Every other file in this folder is byte-identical to the same folder in
-../../../envoy/tests, and none of them names a port, a key or a model. They read
+../../../agent-router/tests, and none of them names a port, a key or a model. They read
 this file. So to use this folder in another project: copy it, edit this file.
 
 WHAT IS DIFFERENT ABOUT LITELLM is one function, `anthropic_alias()` below, and it
 returns the alias unchanged, because there is nothing to work around. LiteLLM serves
 POST /v1/messages beside its OpenAI routes and carries an agent conversation on the
-ordinary alias. Envoy cannot: it translates Anthropic -> OpenAI onto the engine's
+ordinary alias. Agent Router cannot: it translates Anthropic -> OpenAI onto the engine's
 OpenAI schema and passes the reply's `thinking` blocks straight into the OpenAI
 body, where a `content` part may only be `text` or `image_url`, and the engine
 answers `400 messages.N.content.str`. Its copy of this file resolves a second,
@@ -127,7 +127,7 @@ def body_extras(alias: str) -> dict:
 def anthropic_alias(alias: str) -> str:
     """The alias itself. LiteLLM speaks Anthropic on every route it serves.
 
-    IT EXISTS SO THE SCENARIOS DO NOT HAVE TO KNOW THAT. Envoy's copy of this function
+    IT EXISTS SO THE SCENARIOS DO NOT HAVE TO KNOW THAT. Agent Router's copy of this function
     resolves a second, pass-through alias and refuses to run without it; the scenarios
     call the same name and never learn which gateway answered.
     """
@@ -142,7 +142,7 @@ MCP_URL = f"{ROOT_URL}/mcp"
 MCP_HEADERS = {"x-litellm-api-key": f"Bearer {API_KEY}"}
 
 # The port ../../config/settings.yaml expects `bench_hardware` on, so 08 starts
-# mcp_server.py there. Envoy's is 26090, so both suites can run at the same time.
+# mcp_server.py there. Agent Router's is 26090, so both suites can run at the same time.
 MCP_SERVER_PORT = 24090
 
 # How the gateway renames a server's tools: `<server>-<tool>`

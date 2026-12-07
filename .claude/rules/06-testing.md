@@ -18,12 +18,12 @@ Never substitute "the YAML looks right" for a real answer. Run these **from insi
 gateway's folder** — there is no root `compose.yml`.
 
 ```bash
-cd litellm                              # or envoy
+cd litellm                              # or agent-router
 podman compose config --services        # parses and interpolates. --services, NOT bare
 podman compose up -d
 podman compose ps                       # every service Up; litellm healthy
 curl -fsS http://localhost:24000/health/readiness    # -> {"status":"healthy","db":"connected"}
-curl -fsS http://localhost:26000/v1/models          # Envoy: the DATA plane, NOT 26064
+curl -fsS http://localhost:26000/v1/models          # Agent Router: the DATA plane, NOT 26064
 podman compose logs litellm             # what it loaded, and what it refused
 ```
 
@@ -37,7 +37,7 @@ podman compose logs litellm             # what it loaded, and what it refused
 > `grep -v API_KEY`. This cost a key rotation on 2026-09-03.
 
 On a cold start give it the full 60 s `start_period`; "unhealthy" inside that window is
-expected. **On Envoy, never probe `26064/health`** — the admin server answers `OK` several
+expected. **On Agent Router, never probe `26064/health`** — the admin server answers `OK` several
 seconds before the data plane on 26000 accepts a connection, so a probe there passes while
 the next call gets a connection reset.
 
@@ -66,7 +66,7 @@ curl -sX POST http://localhost:26000/v1/chat/completions \
   -d '{"model":"<the alias you touched>","messages":[{"role":"user","content":"hi"}],"max_tokens":2048}'
 ```
 
-No key on Envoy, and **always send `max_tokens`** — it stores no route default. An alias that
+No key on Agent Router, and **always send `max_tokens`** — it stores no route default. An alias that
 answers on 24000 and 404s on 26000 means the edit was not made on that side, or the `.env`
 files name different engines — **except `openrouter-gemma4-26b-free`, which is absent on 26000 by
 design.**
@@ -79,7 +79,7 @@ so there is no `uv sync` step, because `uv run --directory` builds whichever ven
 
 ```bash
 cd litellm/tests && uv run run_all.py    # 7 rows against 24000
-cd envoy/tests   && uv run run_all.py    # 7 rows against 26000
+cd agent-router/tests && uv run run_all.py    # 7 rows against 26000
 
 uv run run_all.py --model <the alias you touched>   # every folder, one alias
 uv run run_all.py --only 6_codex_sdk                # one folder
@@ -124,7 +124,7 @@ embeddings, budgets or keys, and **neither compares the gateways**.
   `all` and confirm the full alias list on `/v1/models` (**23** on 24000, **37** on 26000),
   then bring it up on ONE engine and confirm the short list. A default config that serves
   everything hides a broken per-engine file, and the other way round.
-- **You added an alias to `envoy/config/<engine>.yaml`** — confirm it answers under BOTH
+- **You added an alias to `agent-router/config/<engine>.yaml`** — confirm it answers under BOTH
   `GATEWAY_ENGINE=<engine>` and `GATEWAY_ENGINE=all`. That file and `all.yaml` are separate
   copies and nothing keeps them in step.
 - **You touched `litellm/compose.yml`** — check `name: ai-gateway` is still there, then
@@ -133,16 +133,20 @@ embeddings, budgets or keys, and **neither compares the gateways**.
   A count of 0 on a machine that had keys means the volume was detached.
 - **You touched `tei/` or a `tei-*` alias** — `curl -fsS localhost:27000/health` and the same
   on 27001, check that each log in `/tmp/ai-gateway-tei-*.log` says `Metal`, then run
-  `07_embeddings.py` and `08_rerank.py` in BOTH `tests/2_openai_client`. On Envoy `08` must
-  pass by proving the absence; if it goes red there, Envoy can rerank now — flip `reranks`.
+  `07_embeddings.py` and `08_rerank.py` in BOTH `tests/2_openai_client`. On Agent Router `08` must
+  pass by proving the absence; if it goes red there, Agent Router can rerank now — flip `reranks`.
   **If you touched `tei/tei.sh` or a `tei` service**, drive the lifecycle, not just one `up`:
-  Envoy alone starts the embedder only; LiteLLM's `up` then adds the reranker and restarts no
+  Agent Router alone starts the embedder only; LiteLLM's `up` then adds the reranker and restarts no
   container; `podman compose down tei` in `litellm/` stops the reranker and keeps the embedder
-  for Envoy; Envoy's `down` stops the last one; `GATEWAY_ENGINE=lms` starts nothing. Then put
+  for Agent Router; Agent Router's `down` stops the last one; `GATEWAY_ENGINE=lms` starts nothing. Then put
   both projects back — and LiteLLM's `up -d` again, or its `tei-*` aliases stay dark.
 - **You touched `benchmark/`** — run it. It is the only thing that calls both ports, so a
   wrong URL or a stale gateway name there is invisible until someone runs it.
-- **You touched `envoy/`** — prove all three LOCAL chat engines with a real completion, and
+- **You touched `agent-router/monitoring/` or the `x-project` label** — send one request with
+  `x-project: <name>`, see `project="<name>"` on `26064/metrics`, and run the two panels by
+  project through Grafana's `/api/ds/query`: their totals must equal the raw counter. Restart
+  Grafana first, or it serves the old JSON.
+- **You touched `agent-router/`** — prove all three LOCAL chat engines with a real completion, and
   TEI with an embedding. The two
   PAID ones can only be brought up and checked for their aliases on `/v1/models`, because a
   completion through either bills a real account. Check `AIGW_DEBUG` still defaults to

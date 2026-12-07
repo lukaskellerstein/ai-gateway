@@ -3,7 +3,7 @@
 - Know where you stand first: `pwd` and `git branch --show-current`. In the main checkout
   you may read and answer, not edit — [`worktree.md`](worktree.md).
 - Read the relevant config and identify what the change touches. **Identify which of the
-  two projects it belongs to first** — `litellm/` and `envoy/` are independent compose
+  two projects it belongs to first** — `litellm/` and `agent-router/` are independent compose
   projects and a change is almost always to one of them, not both.
 - Baseline the repo's existing findings with `nvim-tools --json --all`, so findings you
   introduce stay distinguishable from ones already there
@@ -20,11 +20,11 @@ write the answers down — you have to restore them.
 
 ```bash
 podman ps --format '{{.Names}}  {{.Status}}'      # which projects are running at all
-cd litellm && podman compose ps                   # and the same in envoy/
+cd litellm && podman compose ps                   # and the same in agent-router/
 ```
 
-Container names say which project: `ai-gateway-*` is LiteLLM and `ai-gateway-envoy-*` is
-Envoy. **Each project also has its own `GATEWAY_ENGINE`**, and they can differ — ask the user
+Container names say which project: `ai-gateway-*` is LiteLLM and `ai-gateway-agent-router-*` is
+Agent Router. **Each project also has its own `GATEWAY_ENGINE`**, and they can differ — ask the user
 for both, because you cannot read either `.env`.
 
 > `podman` needs `~/.ssh/known_hosts` and the sandbox denies it, so every `podman` command
@@ -35,15 +35,15 @@ for both, because you cannot read either `.env`.
 
 ```bash
 curl -fsS http://localhost:24000/health/readiness     # -> {"status":"healthy","db":"connected"}
-curl -fsS http://localhost:26000/v1/models            # Envoy: the DATA plane, not 26064
+curl -fsS http://localhost:26000/v1/models            # Agent Router: the DATA plane, not 26064
 curl -fsS -H "Authorization: Bearer ${AI_GATEWAY_KEY:-sk-litellm-master}" \
   http://localhost:24000/model/info                   # which aliases are registered
 cd litellm && podman compose logs --tail=100 litellm
 ```
 
 Every request also lands in the admin UI's Logs tab at <http://localhost:24000/ui>, prompt
-and response included. **Look there before changing configuration.** Envoy's equivalent is
-`compose logs envoy`, **but only with `AIGW_DEBUG=true`**: with it false there is no
+and response included. **Look there before changing configuration.** Agent Router's equivalent is
+`compose logs agent-router`, **but only with `AIGW_DEBUG=true`**: with it false there is no
 per-request output at all, because Envoy's stdout goes to a file inside a distroless
 container.
 
@@ -53,7 +53,7 @@ container.
 ## Rule these out before blaming the repo
 
 1. **That gateway is not running.** They start and stop independently now. `podman ps`
-   says which. A refused port is usually this — and on Envoy it can also be the startup
+   says which. A refused port is usually this — and on Agent Router it can also be the startup
    race: 26064 answers `OK` seconds before 26000 accepts a connection.
 2. **The projects are on different engines.** Each folder has its own `.env` and its own
    `GATEWAY_ENGINE`, and nothing checks that they agree — so an alias answering on one port
@@ -62,7 +62,7 @@ container.
 3. **You are calling another engine's alias.** One engine is served at a time per project;
    every other name is absent from the config. A 404 is correct.
 4. **The alias was added on one side only.** `litellm/config/<engine>.yaml` and
-   `envoy/config/<engine>.yaml` are maintained separately and no test compares them.
+   `agent-router/config/<engine>.yaml` are maintained separately and no test compares them.
 5. **The model is not loaded.** LMStudio JIT-loads at 8192 context with a 1 h TTL
    (`lms ps --json`); Unsloth returns `400 No model loaded` unless auto-switch is on, and a
    gateway call swaps its one active model — **more than one gateway on `unsloth` thrashes it**

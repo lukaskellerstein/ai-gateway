@@ -22,6 +22,7 @@ This is folder 2 of seven. The index, and the six other ways in, are in
 | `08_rerank.py` | a rerank alias (`settings.RERANK_MODEL`) ranks the passage that answers first, by 10× or more. Cohere-shaped, on `settings.RERANK_URL` |
 | `run_all.py` | runs all eight and prints a pass/fail table |
 | `run_benchmark.py` | times the shared three-turn task — never run by `run_all.py` |
+| `run_decisions.py` | **BILLS.** One `/v1/decisions` call on `settings.DECISIONS_MODEL` (`openai-gpt6-luna`): one predicate, one probability. No local engine serves the route, so `run_all.py` never runs it |
 
 Every script prints the **full** response and then the extracted text, so it
 doubles as a sample to copy from.
@@ -31,8 +32,8 @@ doubles as a sample to copy from.
 **`settings.py` is the one file to edit.** It holds the URL, the key, the alias
 (`lms-gemma4-e4b`, or `AI_GATEWAY_MODEL`), the thinking level (`medium`, or
 `AI_GATEWAY_REASONING_EFFORT`; empty sends none), `body_extras(alias)` and this
-gateway's `CONTRACT`. Every other file is byte-identical to the Envoy copy in
-`../../../../envoy/tests/2_openai_client/`.
+gateway's `CONTRACT`. Every other file is byte-identical to the Agent Router copy in
+`../../../../agent-router/tests/2_openai_client/`.
 
 `uv run run_benchmark.py --aliases <alias>` runs the task every folder shares — a
 ~1500-token policy, a tool call, two follow-ups — and writes the numbers to
@@ -56,11 +57,11 @@ and `04_gateway_contract.py` checks every one against reality:
 | `lists_models` | **True** — `GET /models` returns the alias list |
 | `echoes_alias` | **True** — `response.model` is `lms-gemma4-e4b`, the alias that was sent |
 | `exposes_route_limits` | **True** — `/model/info` reports each route's stored `max_tokens` |
-| `loopback_only` | **True** — this Mac's network address refuses 24000; `../../compose.yml` publishes on `127.0.0.1` |
+| `loopback_only` | **True** — this Mac's network address refuses every port in `PUBLISHED_PORTS` (24000 alone); `../../compose.yml` publishes it on `127.0.0.1` |
 | `reranks` | **True** — `/v1/rerank` takes Cohere's shape and TEI answers it; `top_n` is dropped. `08_rerank.py` checks it |
 
 The failure message is always "the table says X and the gateway did Y", which is
-the sentence you want. The Envoy copy of `settings.py` declares its own five, the
+the sentence you want. The Agent Router copy of `settings.py` declares its own five, the
 same `04` checks them against that gateway — and two of the five match.
 
 **`body_extras` carries the thinking level and no ceiling here**, and the missing
@@ -173,7 +174,7 @@ Two extra requirements for the Unsloth one, and both fail quietly:
    `400 No model loaded`. With it on, the first call unloads whatever was there and
    reads the new weights from disk, which shows up as one slow row and then nothing.
    Note that this covers the embedder too: `unsloth-nomic-embed` and `unsloth-gemma4-e4b` evict
-   each other — and so does the Envoy project, if it is up on the same engine.
+   each other — and so does the Agent Router project, if it is up on the same engine.
 
 ## `test_image.png`
 
@@ -191,7 +192,7 @@ so it picks the new file up with no edit.
 
 **Send `**gateway.body_extras` in every request.** It carries the thinking level
 here, and it is what keeps a scenario from reaching into the gateway object for
-anything else — which is what lets the same scenario file be copied to the Envoy
+anything else — which is what lets the same scenario file be copied to the Agent Router
 project unchanged.
 
 ## What is NOT tested here

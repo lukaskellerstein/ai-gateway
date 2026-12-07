@@ -20,8 +20,8 @@ You do not need the conversation that produced this file. Everything is here. Wo
 
    ```bash
    podman exec ai-gateway-litellm-1 sh -lc 'ls -d /app/.venv/lib/python3.13/site-packages/litellm-*.dist-info'
-   podman exec ai-gateway-envoy-envoy-1 /app version
-   podman image inspect docker.io/envoyproxy/ai-gateway-cli:latest --format 'created={{.Created}} digest={{.Digest}}'
+   podman exec ai-gateway-agent-router-agent-router-1 /app version
+   podman image inspect docker.io/envoyproxy/ai-gateway-cli:v1.3.0 --format 'created={{.Created}} digest={{.Digest}}'
    ```
 
 2. **Every §5 entry ends with "WHAT A FUTURE AGENT SHOULD DO".** Start there. Each one names
@@ -71,10 +71,10 @@ way of calling the gateway:
 
 **The `gateway_mcp` scenarios, and folder 3's demo `mcp`, reach an MCP server only through
 the gateway's `/mcp`** (since 2026-10-07). Each starts its folder's `mcp_server.py` over HTTP
-on the port the gateway's config names — 24090 for LiteLLM, 26090 for Envoy — and gives the
+on the port the gateway's config names — 24090 for LiteLLM, 26090 for Agent Router — and gives the
 agent nothing else. §3 § The MCP gateway run has the results.
 
-In every folder each script is **byte-identical between `litellm/` and `envoy/`**. Since
+In every folder each script is **byte-identical between `litellm/` and `agent-router/`**. Since
 2026-09-30 the one Python file that differs is the folder's own `settings.py` — the file allowed
 to know which gateway it is talking to, and the one to edit when the folder is copied. Each
 folder also has a `run_benchmark.py` and a `RESULTS.md`: the same three-turn task per model, with
@@ -92,21 +92,21 @@ newer build", and none of it can be answered without them.**
 | Component | Identifier | Notes |
 |:--|:--|:--|
 | **LiteLLM** | **1.108.0** | image `ghcr.io/berriai/litellm:main-stable`, built **2026-11-04**, digest `sha256:b3d32691…`. Upgraded from 1.99.1 (built 2026-09-02, digest `sha256:2d0f1079…`) on 2026-11-04, so GPT 6 takes `max_tokens`; the old image is kept as `:rollback-1.99.1`. Before that, from 1.95.0 on 2026-09-05 |
-| **Envoy AI Gateway** | **`dev`** — see below | image `docker.io/envoyproxy/ai-gateway-cli:latest`, built **2026-08-28**, digest `sha256:f5702fe9dc7ce75ba79cfc2de64d61943e0994d7d071e4e33ca00dff48952c86` |
-| Nearest aigw release | **v1.1.0**, 2026-08-21 | the last tagged release before that image was built |
+| **Agent Router** | **v1.3.0** | image `docker.io/envoyproxy/ai-gateway-cli:v1.3.0`, built **2026-11-18**, digest `sha256:b3aaf3a0…`, pinned on 2026-12-06 because `:latest` was a v1.4.0 dev build. Agent Router is the Envoy AI Gateway, renamed upstream 2026-09-10; the image kept its name. **Every Agent Router entry dated before 2026-12-06 was measured on `:latest` built 2026-08-28** (`sha256:f5702fe9…`, `dev`, nearest release v1.1.0) |
+| Prometheus · Grafana | **v3.16.0** · **13.3.2** | Agent Router's usage view, added 2026-12-06 — `agent-router/README.md` § Usage per project |
 | `claude` CLI | whatever npm has | `npm install -g @anthropic-ai/claude-code` |
 | **TEI** | **1.9.4** | Homebrew `text-embeddings-inference`, native on the host for Metal, started by each gateway's `tei` provider service — `tei/README.md`. Installed **2026-10-08** on an M5 Max |
 | `openai-codex` | **0.155.1** | upgraded from 0.147.0 on 2026-09-21, with `mcp` 2.1.1 → 2.2.0; folder 6 is 4/4 on both gateways. PyPI has 7 releases and **no 0.116.x** — see §5.1 |
+| `opencode` | **2.3.1** | updated ITSELF on 2026-11-18. Folder 7 is 0/6 on both gateways since — §5.9 |
+| Unsloth Studio | **2026.11.13** | reads Codex's `namespace` tool — §5.1 |
 
-> **`aigw version` PRINTS `dev`, NOT A SEMVER.** The `:latest` tag is built from `main`, so
-> the binary cannot tell you which release you have. **The image digest and build date above
-> are the only stable handle** — quote those, not "latest". To find what you are actually on,
-> compare the build date against
-> <https://aigateway.envoyproxy.io/release-notes/>.
+> **A tagged image prints its release; `:latest` prints `dev`.** `:latest` is built from
+> `main`, so the binary cannot say which release it is — that is why the image is pinned. The
+> CLI still calls itself by the old name.
 >
 > ```bash
-> podman exec ai-gateway-envoy-envoy-1 /app version          # -> "Envoy AI Gateway CLI: dev"
-> podman image inspect docker.io/envoyproxy/ai-gateway-cli:latest \
+> podman exec ai-gateway-agent-router-agent-router-1 /app version          # -> "Envoy AI Gateway CLI: v1.3.0"
+> podman image inspect docker.io/envoyproxy/ai-gateway-cli:v1.3.0 \
 >   --format 'digest={{.Digest}} created={{.Created}}'
 > ```
 >
@@ -138,7 +138,7 @@ unchanged**.
 **THE PROVIDER PREFIX COLUMN IS NOT DECORATION.** LiteLLM routes on it, and `/v1/messages`
 behaves differently for `openai/` than for the others — §6.1.
 
-**`<alias>-anthropic` variants exist on Envoy only** (`lms-*`, `unsloth-*`, `ollama-*`).
+**`<alias>-anthropic` variants exist on Agent Router only** (`lms-*`, `unsloth-*`, `ollama-*`).
 `5_claude_agent_sdk` requires one and refuses to run without it.
 
 ---
@@ -147,13 +147,18 @@ behaves differently for `openai/` than for the others — §6.1.
 
 `✅` = every folder in scope passed. `❌` = **not tested**.
 
-| Engine | LiteLLM 24000 | Envoy 26000 | Alias | Scope | Measured |
+| Engine | LiteLLM 24000 | Agent Router 26000 | Alias | Scope | Measured |
 |:--|:--|:--|:--|:--|:--|
 | **lms** | ✅ **7/7** | ✅ **7/7** | `lms-gemma4-e4b` | all seven folders | 2026-09-05 00:06 |
 | **ollama** | ✅ **7/7** | ✅ **7/7** | `ollama-gemma4-e4b` | all seven folders | 2026-09-05 00:11 |
 | **unsloth** | ✅ **7/7** | ✅ **7/7** | `unsloth-gemma4-e4b` | all seven folders | 2026-09-05 00:21 |
 | **openrouter** | ✅ **7/7** | ✅ **7/7** | `openrouter-gemma4-26b` | all seven folders | 2026-09-05 02:05 |
 | **openai** | ✅ **7/7** | **5/7** — §5.2 and §5.3 | `openai-gpt54-mini` | all seven folders | 2026-09-05 02:10 |
+
+**The latest run is Agent Router v1.3.0, 2026-12-07: 6/7** on `unsloth-qwen4-35b` — an alias
+no tracked config holds, served through a temporary copy of `all.yaml`, because LMStudio and
+Ollama were not installed and Unsloth held that model. Folders 1–6 passed; folder 7 is §5.9, a
+client break, the same on LiteLLM. The rows above were not re-run.
 
 `openai-gpt54-mini` was removed on 2026-11-04, so the `openai` row is history. The GPT 6 aliases
 that replaced it have not been through the seven folders — `litellm/config/openai.yaml` has what
@@ -162,13 +167,13 @@ was measured.
 **THE LOCAL MATRIX IS COMPLETE AND GREEN — six cells, 7/7 each, 42 folder-runs**, in one
 uninterrupted pass on LiteLLM 1.99.1, 00:06 to 00:27, with nothing else touching the machine.
 
-**ALL SEVEN FOLDERS RUN ON BOTH PAID ENGINES. LiteLLM IS 7/7 ON BOTH, AND SO IS ENVOY ON
-OPENROUTER.** Only two cells are red, both on Envoy + OpenAI, and both are upstream:
+**ALL SEVEN FOLDERS RUN ON BOTH PAID ENGINES. LiteLLM IS 7/7 ON BOTH, AND SO IS AGENT ROUTER ON
+OPENROUTER.** Only two cells are red, both on Agent Router + OpenAI, and both are upstream:
 
 | Cell | Why |
 |:--|:--|
-| `openai` + Envoy, folder 5 | **§5.2** — Envoy forwards Anthropic's `thinking` to OpenAI, which rejects it. `MAX_THINKING_TOKENS=0` gives 6/7; not wired in, so the gap stays visible |
-| `openai` + Envoy, folder 7 | **§5.3** — OpenCode sends `max_tokens`, which GPT-5.x rejects, and Envoy does not rewrite it. An OPEN OpenCode bug |
+| `openai` + Agent Router, folder 5 | **§5.2** — Agent Router forwards Anthropic's `thinking` to OpenAI, which rejects it. `MAX_THINKING_TOKENS=0` gives 6/7; not wired in, so the gap stays visible |
+| `openai` + Agent Router, folder 7 | **§5.3** — OpenCode sends `max_tokens`, which GPT-5.x rejects, and Agent Router does not rewrite it. An OPEN OpenCode bug |
 
 **`3_langchain_langgraph` was the last gap and is now closed** — it had never been run on
 either paid engine. PASS on all four combinations, 2026-09-05.
@@ -186,7 +191,7 @@ cents**, which is worth knowing before anyone avoids testing them again.
 
 One scenario per agent folder, the tool behind `/mcp`, `lms-gemma4-e4b` unless named.
 
-| Folder | LiteLLM 24000 | Envoy 26000 |
+| Folder | LiteLLM 24000 | Agent Router 26000 |
 |:--|:--|:--|
 | `3_langchain_langgraph`, demo `mcp` | ✅ 3.1 s | ✅ (whole `run.py` 6.3 s) |
 | `4_deepagents/08_gateway_mcp` | ✅ 12.0 s | ✅ 3.4 s |
@@ -196,10 +201,10 @@ One scenario per agent folder, the tool behind `/mcp`, `lms-gemma4-e4b` unless n
 | `7_opencode_sdk/06_gateway_mcp` | ✅ 4.4 s | ✅ 4.1 s |
 
 Every called tool carried the gateway's name — `bench_hardware-bench_serial` on LiteLLM,
-`bench-hardware__bench_serial` on Envoy — and every reply carried `SN-4417-QX`. **Folder 6 ran
+`bench-hardware__bench_serial` on Agent Router — and every reply carried `SN-4417-QX`. **Folder 6 ran
 on `unsloth-gemma4-26b`** because `lms-gemma4-e4b` was JIT-loaded at 8192 context, and through
 LiteLLM every folder-6 scenario overflows it: `The number of tokens to keep from the initial
-prompt is greater than the context length`. Envoy ran the same folder on the same load, 5/5.
+prompt is greater than the context length`. Agent Router ran the same folder on the same load, 5/5.
 LiteLLM's `lm_studio/` route rebuilds `/v1/responses` as a chat call, which adds ~2 300 prompt
 tokens (§5.1) — the likely difference, not measured.
 
@@ -209,7 +214,7 @@ tokens (§5.1) — the likely difference, not measured.
 `run_benchmark.py` — one live session per agent (8, Claude twice), at `medium`, both gateways on
 `all`. Results and the reading of them: `COMPARISON.md` § Does the prompt cache hold.
 
-| Alias | LiteLLM | Envoy |
+| Alias | LiteLLM | Agent Router |
 |:--|:--|:--|
 | `lms-gemma4-26b` | ✅ 8/8 | ✅ 8/8 |
 | `lms-qwen38-27b` | ✅ 8/8 — Codex after §6.12 | ✅ 8/8 |
@@ -241,8 +246,8 @@ in §10.
 | `OPENROUTER_API_KEY` | **works** — paid tier, **$2.337691** used at 2026-09-05 01:10, no limit |
 | Both keys' source | already exported into the shell by `~/Projects/.envrc`; nothing to decrypt |
 | `response_format: json_schema` on the OpenAI route | honoured by **both** gateways with `unsloth-gemma4-e4b`, 3/3 each |
-| Envoy `/v1/responses` | works with Codex 0.147 and 0.155.1 (folder 6 passes, re-run 2026-09-21) |
-| `openrouter-gemma4-26b` through Codex | called an MCP tool correctly on the first try — Envoy 2026-09-04; **both gateways 2026-09-23**, with the §6.11 key, asserted by `04_mcp.py` |
+| Agent Router `/v1/responses` | works with Codex 0.147 and 0.155.1 (folder 6 passes, re-run 2026-09-21) |
+| `openrouter-gemma4-26b` through Codex | called an MCP tool correctly on the first try — Agent Router 2026-09-04; **both gateways 2026-09-23**, with the §6.11 key, asserted by `04_mcp.py` |
 | LiteLLM upgrade 1.95.0 → 1.99.1 | no pending migrations, no data loss, **did not fix §6.1 on its own** |
 | LiteLLM upgrade 1.99.1 → 1.108.0, 2026-11-04 | 63 migrations (157 → 220), no data loss — 9 keys and 46565 spend rows before and after, every provider key the same. **Fixed GPT 6**: chat `max_tokens`, `/v1/messages` with `thinking`, and OpenCode, all 400 on 1.99.1. `run_all.py` 6/7 on `lms-gemma4-e4b`: folder 6 hit LMStudio's 8192 JIT context — the SAME engine error on 1.99.1, measured on a copy of the folder — and passed on `unsloth-gemma-4-26b-qat` |
 
@@ -259,7 +264,7 @@ Codex sends. Re-checked with `gh` on 2026-09-21, codex **0.155.1**:
 |:--|:--|
 | [openai/codex#19871](https://github.com/openai/codex/issues/19871) — MCP invocation regressed for custom providers since 0.117.0 | **OPEN** |
 | [openai/codex#26234](https://github.com/openai/codex/issues/26234) — flatten MCP namespace tools for custom providers. **The fix #19871 is waiting for**; both PRs, #28271 and #29602, were closed unmerged | **OPEN** |
-| [envoyproxy/ai-gateway#2586](https://github.com/envoyproxy/ai-gateway/issues/2586) — Envoy 400s Codex 0.116's payload | **CLOSED 2026-08-26** |
+| [theagentrouter/agent-router#2586](https://github.com/theagentrouter/agent-router/issues/2586) — Agent Router 400s Codex 0.116's payload | **CLOSED 2026-08-26** |
 
 **Symptom.** `04_mcp.py` prints `tool really called: False` on every local alias. The model
 shells out, or reads the serial number out of `mcp_server.py`; `unsloth-gemma4-e4b` says *"I don't
@@ -275,11 +280,19 @@ same on 24000 and 26000:
 | a flat `{"type":"function","name":"mcp__hardware__bench_serial",…}` | `function_call {"appliance":"atlas"}` |
 
 So neither gateway nor the engine is at fault. The OpenRouter route understands the shape —
-§6.11 — and no local engine does.
+§6.11 — and no local engine did, until Unsloth Studio 2026.11.13.
+
+**Re-measured 2026-12-07: UNSLOTH NOW UNDERSTANDS IT.** The same two shapes, no Codex in the
+path, `unsloth/Qwen4-35B-A3B-GGUF` on 8888 direct and through 26000: BOTH got a
+`function_call`, the `namespace` one carrying `"namespace":"mcp__hardware"`. Codex 0.155.1
+then printed `tool really called: True` in `04_mcp.py` and `05_gateway_mcp.py`, on both
+gateways. The engine moved, not Codex — #19871 is still open. LMStudio and Ollama were not
+installed that day, so they are unmeasured. No local alias is in `CALLS_THE_TOOL`: the model
+measured has no tracked alias, and `unsloth-gemma4-*` were not re-run.
 
 **One local route DOES call the tool: LiteLLM on an `lm_studio/` alias** (2026-09-30, codex
 0.155.1, `lms-gemma4-26b`): `tool really called: True` 5 runs of 5, against `False` 2 of 2 on
-the same alias through Envoy. LiteLLM has no native `/v1/responses` for that provider, so it
+the same alias through Agent Router. LiteLLM has no native `/v1/responses` for that provider, so it
 rebuilds the call as a chat completion and writes each MCP tool as a flat `function` — the
 flattening #26234 asks for, done by the gateway's own translator, not by a shim here. The same
 translation costs that route its streamed tokens, about 2 300 extra prompt tokens and its cache
@@ -301,7 +314,7 @@ hosted endpoint. Each flattens the tools on the way out and restores the names o
 back. That is a shim between Codex and the gateway, and this repo does not build one.
 
 **Pinning 0.116.0 is still not an option.** The aigw image already carries the #2586 fix, so
-Envoy would accept its payload — but **PyPI has no 0.116.x**. `openai-codex` has seven
+Agent Router would accept its payload — but **PyPI has no 0.116.x**. `openai-codex` has seven
 releases: `0.1.0b1`, `0.1.0b2`, `0.1.0b3`, `0.144.4`, `0.147.0`, `0.154.0`, `0.155.1`. The
 Python SDK cannot drive that runtime.
 
@@ -316,11 +329,11 @@ folder 6 and run `uv run 04_mcp.py` and `uv run 05_gateway_mcp.py` on a **local*
 `tool really called: True` there, turn that line into an assertion, delete the note in
 `04_mcp.py` and in the folder README, and move this entry to §6.
 
-### 5.2 Envoy sends Anthropic's `thinking` straight to OpenAI, which rejects it
+### 5.2 Agent Router sends Anthropic's `thinking` straight to OpenAI, which rejects it
 
-**Affects:** Envoy 26000 + any `openai-*` alias + any Anthropic-protocol client
+**Affects:** Agent Router 26000 + any `openai-*` alias + any Anthropic-protocol client
 (`tests/5_claude_agent_sdk`, and Claude Code itself).
-**Does NOT affect:** LiteLLM, which is **7/7** on the same folder and alias. Nor Envoy with
+**Does NOT affect:** LiteLLM, which is **7/7** on the same folder and alias. Nor Agent Router with
 `openrouter-*` or the three local engines — those reach a backend that speaks Anthropic
 natively, so nothing is translated. See §6.9.
 
@@ -330,7 +343,7 @@ natively, so nothing is translated. See §6.9.
 API Error: 400 Unknown parameter: 'thinking'.
 ```
 
-**Reproduce it in one call** (Envoy on `GATEWAY_ENGINE=openai`):
+**Reproduce it in one call** (Agent Router on `GATEWAY_ENGINE=openai`):
 
 ```bash
 curl -sX POST http://localhost:26000/anthropic/v1/messages \
@@ -344,9 +357,9 @@ curl -sX POST http://localhost:26000/anthropic/v1/messages \
 `{"type":"enabled","budget_tokens":1024}`, `{"type":"adaptive"}`, `{"type":"disabled"}`.
 That is what makes it a translator gap rather than a bad parameter value.
 
-**Cause, and it is a deliberate upstream design decision, not an oversight.** Envoy's
+**Cause, and it is a deliberate upstream design decision, not an oversight.** Agent Router's
 Anthropic→OpenAI translator **passes the `thinking` field through verbatim**. From the merged
-PR that added it, [envoyproxy/ai-gateway#2099](https://github.com/envoyproxy/ai-gateway/pull/2099)
+PR that added it, [theagentrouter/agent-router#2099](https://github.com/theagentrouter/agent-router/pull/2099)
 (merged **2026-06-02**, shipped in **v0.7.0**), describing the request direction
 `/v1/messages` → `/v1/chat/completions`:
 
@@ -360,9 +373,9 @@ its equivalent is `reasoning_effort` — so the request is rejected outright.
 
 | Issue | State | Relevance |
 |:--|:--|:--|
-| [#2098](https://github.com/envoyproxy/ai-gateway/issues/2098) — Translator: reasoning and image support for `/v1/messages` → `/v1/chat/completions` | **CLOSED** 2026-05-03, fixed by #2099 | this is what INTRODUCED the pass-through behaviour |
-| [#2099](https://github.com/envoyproxy/ai-gateway/pull/2099) | **MERGED** 2026-06-02 | the PR whose description states the pass-through decision |
-| [#2277](https://github.com/envoyproxy/ai-gateway/issues/2277) — translate reasoning config (`thinking`/`reasoning_effort`) to vLLM / OpenAI-compatible backends | **OPEN** since 2026-06-23, no assignee, no PR, no milestone | **closest match, but not the same case** — it is about the OpenAI→OpenAI passthrough translator and self-hosted vLLM, not Anthropic→api.openai.com |
+| [#2098](https://github.com/theagentrouter/agent-router/issues/2098) — Translator: reasoning and image support for `/v1/messages` → `/v1/chat/completions` | **CLOSED** 2026-05-03, fixed by #2099 | this is what INTRODUCED the pass-through behaviour |
+| [#2099](https://github.com/theagentrouter/agent-router/pull/2099) | **MERGED** 2026-06-02 | the PR whose description states the pass-through decision |
+| [#2277](https://github.com/theagentrouter/agent-router/issues/2277) — translate reasoning config (`thinking`/`reasoning_effort`) to vLLM / OpenAI-compatible backends | **OPEN** since 2026-06-23, no assignee, no PR, no milestone | **closest match, but not the same case** — it is about the OpenAI→OpenAI passthrough translator and self-hosted vLLM, not Anthropic→api.openai.com |
 
 **NO UPSTREAM ISSUE DESCRIBES OUR EXACT SYMPTOM.** Searched 2026-09-05 across all states for
 `Unknown parameter`, `api.openai.com anthropic messages`, `thinking field backend openai
@@ -375,7 +388,7 @@ the repo already documents that variable for Claude Code in
 [`litellm/README.md`](litellm/README.md) § Use it from Claude Code:
 
 ```bash
-cd envoy/tests && MAX_THINKING_TOKENS=0 uv run run_all.py --only 5_claude_agent_sdk --model openai-gpt54-mini
+cd agent-router/tests && MAX_THINKING_TOKENS=0 uv run run_all.py --only 5_claude_agent_sdk --model openai-gpt54-mini
 ```
 
 **0/7 → 6/7.** The one that still fails is `05_subagent` — "the subagent ran but its answer
@@ -384,9 +397,9 @@ behaviour rather than a gateway fault and has **not** been investigated.
 `07_thinking` PASSES under the workaround, and honestly: it reports that the route produces
 no reasoning to carry (§6.8).
 
-**The workaround is NOT wired in.** Folder 5 is left failing on Envoy + `openai-gpt54-mini` so the
+**The workaround is NOT wired in.** Folder 5 is left failing on Agent Router + `openai-gpt54-mini` so the
 gap stays visible, per this repo's rule — *prove a gap, never shim it*. Wiring it in is a
-one-line change to `envoy/tests/5_claude_agent_sdk/common.py` if you decide the green row is
+one-line change to `agent-router/tests/5_claude_agent_sdk/common.py` if you decide the green row is
 worth more than the visible gap.
 
 **WHAT A FUTURE AGENT SHOULD DO, in order:**
@@ -398,9 +411,9 @@ worth more than the visible gap.
 4. Re-read the [release notes](https://aigateway.envoyproxy.io/release-notes/) for any
    mention of `thinking`, `reasoning_effort` or Anthropic→OpenAI translation.
 
-### 5.3 Envoy + `openai-*` breaks any client that sends `max_tokens` — OpenCode does
+### 5.3 Agent Router + `openai-*` breaks any client that sends `max_tokens` — OpenCode does
 
-**Affects:** Envoy 26000 + any `openai-*` alias + a client that sends `max_tokens` on
+**Affects:** Agent Router 26000 + any `openai-*` alias + a client that sends `max_tokens` on
 `/v1/chat/completions`. Today that is `tests/7_opencode_sdk`.
 **Does NOT affect:** LiteLLM — the same folder is **green** there on the same alias.
 
@@ -417,7 +430,7 @@ Two independent halves:
 1. **OpenCode sends the old name.** Its bundled `@ai-sdk/openai-compatible` provider emits
    `max_tokens` for an OpenAI-compatible endpoint, and OpenCode cannot tell that the endpoint
    is really api.openai.com behind a proxy.
-2. **Envoy does not rewrite it.** It is a pass-through: OpenAI schema in, OpenAI schema out,
+2. **Agent Router does not rewrite it.** It is a pass-through: OpenAI schema in, OpenAI schema out,
    no translation, so the body reaches OpenAI unchanged. **LiteLLM rewrites it and you never
    see the problem** — which is exactly why this only shows up on one of the two gateways.
 
@@ -434,21 +447,21 @@ Fixes proposed upstream: detect reasoning models by id prefix (`gpt-5*`, `o1*`, 
 and switch the parameter, or expose a per-provider `max_tokens_param` config knob. **Neither
 has landed**, so there is nothing to configure in `7_opencode_sdk/common.py` today.
 
-**Not worked around, deliberately.** Our own scripts WERE adapted — §6.5 made Envoy's
+**Not worked around, deliberately.** Our own scripts WERE adapted — §6.5 made Agent Router's
 `body_extras()` send `max_completion_tokens` for `openai-*` (in each folder's `settings.py`
 since 2026-09-30), which is why folders 1 and 2 pass. **OpenCode is a third-party client and there is nothing on our side to change**,
 and adapting the test would hide a limitation that a real user hits the moment they point an
-agent at Envoy with a hosted OpenAI model. *Prove a gap, never shim it.*
+agent at Agent Router with a hosted OpenAI model. *Prove a gap, never shim it.*
 
 **WHAT A FUTURE AGENT SHOULD DO:**
 
 1. **Re-check #40885.** If it closed, upgrade OpenCode and re-run
-   `cd envoy/tests && uv run run_all.py --only 7_opencode_sdk --model openai-gpt54-mini`.
+   `cd agent-router/tests && uv run run_all.py --only 7_opencode_sdk --model openai-gpt54-mini`.
 2. **Check whether OpenCode gained a per-provider parameter knob** — if it did, set it in
-   `envoy/tests/7_opencode_sdk/common.py` § `config_for`, which is where the provider block
+   `agent-router/tests/7_opencode_sdk/common.py` § `config_for`, which is where the provider block
    is built.
-3. **Or check whether Envoy gained request body mutation** —
-   [envoyproxy/ai-gateway#1985](https://github.com/envoyproxy/ai-gateway/issues/1985) ("Support
+3. **Or check whether Agent Router gained request body mutation** —
+   [theagentrouter/agent-router#1985](https://github.com/theagentrouter/agent-router/issues/1985) ("Support
    JSON merging request body mutation … and dynamic value mutation", **OPEN** since
    2026-03-25) is the feature that would let the gateway rename the field itself. That would
    fix it for every client at once.
@@ -467,7 +480,7 @@ Found 2026-09-30 by a live session per agent, reading the level each prompt carr
 conversation turns at `xhigh`, with `CLAUDE_CODE_EFFORT_LEVEL=medium` set. LiteLLM's
 `/v1/messages` delivers the level only when the body carries `thinking: {type: adaptive}` next
 to `output_config.effort`; `output_config.effort` alone is dropped, and a `thinking` budget is
-mapped to a level of its own (`litellm/README.md` § Provider × route). Envoy's `-anthropic`
+mapped to a level of its own (`litellm/README.md` § Provider × route). Agent Router's `-anthropic`
 alias does not translate and does not have it. **Nothing fails** — the turn is only slower, so
 `run_all.py` stays green.
 
@@ -495,20 +508,26 @@ Do not shim it: use `unsloth-qwen38-27b`, or read `reasoning_content`.
 
 Found through Codex: `6_codex_sdk/03_structured.py` failed 4 runs in 4 on LiteLLM
 (`the reply carries no JSON object`) while the alias was on `lm_studio/`, which turns
-`/v1/responses` into a chat call and so hits the first row. Envoy forwards `/v1/responses` as
+`/v1/responses` into a chat call and so hits the first row. Agent Router forwards `/v1/responses` as
 sent and hits the second. **Codex is no longer affected**: §6.12 moved the alias to `openai/`,
 whose `/v1/responses` is native, and the scenario passed 2 runs in 2 on LiteLLM (2026-09-30).
 
-### 5.7 Codex drops Envoy's MCP tool list — on every model
+### 5.7 Codex drops Agent Router's MCP tool list — GONE ON v1.3.0
+
+**Fixed upstream, re-measured 2026-12-07.** Agent Router v1.3.0's `tools/list` result carries
+`"ttlMs":0,"cacheScope":"public"`, and Codex 0.155.1 lists AND calls the tool through it:
+`05_gateway_mcp.py --model unsloth-qwen4-35b` printed `tools listed … True` and `tool really
+called: True`. Not re-run against a fake server, so which values Codex keeps now is unmeasured.
+The record below is what the image before v1.3.0 did.
 
 **Symptom.** `6_codex_sdk/05_gateway_mcp.py --model openrouter-gemma4-26b`: through LiteLLM
-the model called the tool, through Envoy it answered *"I cannot call the `bench_serial`
+the model called the tool, through Agent Router it answered *"I cannot call the `bench_serial`
 tool"* (one paid run each, 2026-10-07, $0.0015 for LiteLLM's). Folders 3, 4, 5 and 7 call
-the same tool through the same Envoy route.
+the same tool through the same Agent Router route.
 
 **Cause, measured without a paid call.** With `AIGW_DEBUG=true`, the request Codex sent
-after listing Envoy's tools held **no `mcp__gateway` namespace at all**. The listing itself
-worked — the server's marker was written. Envoy's `tools/list` result carries two fields
+after listing Agent Router's tools held **no `mcp__gateway` namespace at all**. The listing itself
+worked — the server's marker was written. Agent Router's `tools/list` result carries two fields
 LiteLLM's does not, `"ttlMs":0,"cacheScope":""`. A fake MCP server, Codex talking to it
 directly with no gateway in the path:
 
@@ -517,30 +536,32 @@ directly with no gateway in the path:
 | nothing extra | **yes** |
 | `ttlMs: 0` | **yes** |
 | `cacheScope: ""` | no |
-| `ttlMs: 0, cacheScope: ""` — what Envoy sends | no |
+| `ttlMs: 0, cacheScope: ""` — what Agent Router sends | no |
 | `ttlMs: 0, cacheScope: "thisServer"` | no |
 | `ttlMs: 0, cacheScope: "allServers"` | no |
 
 **Not the cause:** the tool name. `bench-hardware__bench_serial`, with a `__` inside Codex's
 own `mcp__<server>__` prefix, reached the model over stdio.
 
-**So:** `envoy/tests/6_codex_sdk/settings.py` asserts the call on no alias, and says why.
+**So:** `agent-router/tests/6_codex_sdk/settings.py` asserts the call on no alias, and says why.
 The Python, TypeScript and Claude SDK clients read the same list without complaint. **Do
 not proxy the field away** — that is a shim. Re-check when Codex or the aigw image moves.
 
-### 5.8 Envoy cannot route a rerank to TEI — upstream, on both sides
+### 5.8 Agent Router cannot route a rerank to TEI — upstream, on both sides
+
+**Still so on v1.3.0** (2026-12-07): `08_rerank.py` passed by proving the absence.
 
 **Symptom.** `tei-bge-reranker-m3` answers on 24000 and does not exist on 26000.
-`envoy/tests/2_openai_client/08_rerank.py` passes by checking that absence, and its
+`agent-router/tests/2_openai_client/08_rerank.py` passes by checking that absence, and its
 `settings.py` declares `reranks: False`.
 
 **The cause is measured, 2026-10-08, aigw `:latest`, TEI 1.9.4.** Three routes were tried
-against the same TEI on 27001, and `envoy/config/tei.yaml` keeps the record:
+against the same TEI on 27001, and `agent-router/config/tei.yaml` keeps the record:
 
 | Route | Result |
 |:--|:--|
 | `/cohere/v2/rerank` on a `Cohere`-schema backend, Cohere body | TEI's own **422** `missing field texts` — the path reached `/rerank`, the body is not TEI's |
-| the same route, TEI's body (`texts`) | Envoy **500** `failed to unmarshal body: Mismatch type cohere.RerankV2Response with value array` |
+| the same route, TEI's body (`texts`) | Agent Router **500** `failed to unmarshal body: Mismatch type cohere.RerankV2Response with value array` |
 | a plain `HTTPRoute` `/tei/rerank`, then the same on a second listener | **404** `unsupported path` from the AI filter, which covers every listener. A second Gateway: `multiple gateways are not supported` |
 
 The translator, `internal/translator/cohere_rerank_v2.go`, passes the request through and
@@ -552,11 +573,26 @@ and this repo proves a gap rather than faking past it.
 
 **What would close it:** TEI serving a Cohere-shaped rerank —
 huggingface/text-embeddings-inference#683, open, PR #797 open, milestone v1.10.0. **To
-re-check**, upgrade TEI, put the rule and the `Cohere` backend from `envoy/config/tei.yaml`'s
-comment back, and call `/cohere/v2/rerank`. If it answers, flip `reranks` in Envoy's
+re-check**, upgrade TEI, put the rule and the `Cohere` backend from `agent-router/config/tei.yaml`'s
+comment back, and call `/cohere/v2/rerank`. If it answers, flip `reranks` in Agent Router's
 `settings.py` and `08_rerank.py` will check the ranking instead.
 
 ---
+
+### 5.9 OpenCode 2.3.1 broke folder 7 — on both gateways, client side
+
+**Symptom.** Every scenario in `7_opencode_sdk` fails in under a second, on both gateways:
+`HTTPStatusError: Client error '405 Method Not Allowed' for url 'http://127.0.0.1:<port>/session'`
+(2026-12-07, `unsloth-qwen4-35b`; `03_agent.py` fails as `JSONDecodeError` on the same reply).
+
+**Cause.** The `405` comes from OpenCode's OWN local server — the port `common.py` starts it on —
+before any request reaches a gateway. The `opencode` binary updated itself to **2.3.1** on
+2026-11-18, and the folder was last green before that. The HTTP routes `common.py` calls changed;
+which ones, and to what, is not measured.
+
+**WHAT A FUTURE AGENT SHOULD DO.** Read the 2.3.x server API, move `common.py` to it in BOTH
+`tests/7_opencode_sdk/` (the file is byte-identical), then run the folder on both ports. Do not
+pin an old `opencode` binary: it updates itself.
 
 ## 6. FIXED — what was wrong, and how
 
@@ -640,7 +676,7 @@ environment whenever `--model` is given — that is the one hook `gateway.py` re
 `--model` now works exactly as documented. And the error message names both forms honestly,
 including the env var needed when running a single scenario directly.
 
-### 6.5 Envoy + `openai-gpt54-mini` returned 400 on every call — parameter naming
+### 6.5 Agent Router + `openai-gpt54-mini` returned 400 on every call — parameter naming
 
 ```
 400 Unsupported parameter: 'max_tokens' is not supported with this model.
@@ -648,11 +684,11 @@ including the env var needed when running a single scenario directly.
 ```
 
 OpenAI's newer models reject `max_tokens`. **LiteLLM renames it upstream and you never see
-this; Envoy is a pass-through and does not** — so the caller must send what the upstream
+this; Agent Router is a pass-through and does not** — so the caller must send what the upstream
 actually accepts. That is a real difference in the calling contract, not a bug in either
 gateway.
 
-**Fix.** `envoy/tests/gateway.py` builds `BODY_EXTRAS` from the alias —
+**Fix.** `agent-router/tests/gateway.py` builds `BODY_EXTRAS` from the alias —
 `max_completion_tokens` for `openai-*`, `max_tokens` otherwise — and
 `04_gateway_contract.py` gains a `ceiling()` helper that reads the key out of
 `gateway.body_extras` rather than hardcoding a name. **No scenario branches on the gateway's
@@ -708,7 +744,7 @@ the failure mode the repo warns about when an included file carries its own `inc
 ### 6.7 Codex could not use `openrouter-gemma4-26b` on LiteLLM — our own pin, not OpenRouter
 
 **Symptom.** All four `6_codex_sdk` scenarios failed in about a second with
-`429 Too Many Requests`, on LiteLLM only. Envoy was green with the same alias.
+`429 Too Many Requests`, on LiteLLM only. Agent Router was green with the same alias.
 
 **THE SYMPTOM LIES.** The 429 came from LiteLLM's own router, not OpenRouter:
 `No deployments available for selected model ... cooldown_list=[...]`. The FIRST call had
@@ -736,7 +772,7 @@ repeat.**
 
 Codex sends `parallel_tool_calls` on every call; **no** OpenRouter provider for these weights
 supports it; and **our own** `require_parameters: true` turns "cannot honour it" into a hard
-refusal instead of dropping it. Envoy was unaffected because it has no `extra_body`, so it
+refusal instead of dropping it. Agent Router was unaffected because it has no `extra_body`, so it
 never sends the pin — the one time that documented gap helped.
 
 **Fix.** `additional_drop_params: ["parallel_tool_calls"]` on the `openrouter-gemma4-26b` deployment
@@ -760,9 +796,9 @@ a new alias needs no declaration. The file stays byte-identical across both proj
 Verified 2026-09-05: `openrouter-gemma4-26b` PASS with "this route produces no reasoning at all",
 `unsloth-gemma4-e4b` still PASS with the assertion live, folder 5 green on both.
 
-### 6.9 Envoy served no `-anthropic` alias for either paid engine
+### 6.9 Agent Router served no `-anthropic` alias for either paid engine
 
-**Symptom.** `tests/5_claude_agent_sdk` exited immediately on Envoy for both paid engines:
+**Symptom.** `tests/5_claude_agent_sdk` exited immediately on Agent Router for both paid engines:
 `'openrouter-gemma4-26b-anthropic' is not among the aliases this gateway serves.` The folder
 resolves `<alias>-anthropic` at runtime and refuses to run without one — by design, because
 on the three local engines a missing route means an unfinished config file.
@@ -775,10 +811,10 @@ LOCAL engines. Nobody had checked whether the paid ones could have them.
 | Alias | Backend schema | Why |
 |:--|:--|:--|
 | `openrouter-gemma4-26b-anthropic` | **`Anthropic`** — a second `AIServiceBackend`, `prefix: /api/v1` | **OpenRouter serves the Anthropic Messages API natively** at `POST /api/v1/messages`, which it calls the "Anthropic skin". Nothing is translated, exactly like the local engines |
-| `openai-gpt54-mini-anthropic` | **`OpenAI`** — the existing backend, no new one | **api.openai.com serves no Anthropic route at all**, so translation is the only option. The route takes Anthropic in (the input schema comes from the PATH) and Envoy translates onto the OpenAI schema |
+| `openai-gpt54-mini-anthropic` | **`OpenAI`** — the existing backend, no new one | **api.openai.com serves no Anthropic route at all**, so translation is the only option. The route takes Anthropic in (the input schema comes from the PATH) and Agent Router translates onto the OpenAI schema |
 
 **Proof the OpenRouter one really is a pass-through**: the reply carries OpenRouter's own
-Anthropic response shape, which Envoy could not have assembled —
+Anthropic response shape, which Agent Router could not have assembled —
 `{"id":"gen-1788565552-…","usage":{"output_tokens_details":{"thinking_tokens":0}}}`.
 
 **A trap that cost a 401 in testing.** OpenRouter's `BackendSecurityPolicy` targets
@@ -786,7 +822,7 @@ Anthropic response shape, which Envoy could not have assembled —
 the `-anthropic` alias gets 401 while the plain alias beside it works — which reads as a
 broken alias, not a missing target. There is now a comment in the file saying so.
 
-**Result.** **Envoy + OpenRouter went from 6/7 to 7/7.** Envoy + OpenAI resolves the alias
+**Result.** **Agent Router + OpenRouter went from 6/7 to 7/7.** Agent Router + OpenAI resolves the alias
 and then hits §5.2, which is a different, upstream problem.
 
 **Sources for the two facts that made this possible** (found by web search 2026-09-05, after
@@ -794,14 +830,14 @@ a month of assuming paid engines simply could not have these aliases):
 
 - OpenRouter's Anthropic endpoint —
   <https://openrouter.ai/docs/api/api-reference/anthropic-messages/create-messages>
-- Envoy's Anthropic→OpenAI translation, shipped in v0.7.0 —
+- Agent Router's Anthropic→OpenAI translation, shipped in v0.7.0 —
   <https://aigateway.envoyproxy.io/release-notes/>
 
 ---
 
-### 6.10 One merged `AIGatewayRoute` crash-looped Envoy — the rule cap is 16
+### 6.10 One merged `AIGatewayRoute` crash-looped Agent Router — the rule cap is 16
 
-**Symptom.** `envoy/config/all.yaml`, built by merging the five engine files into a single
+**Symptom.** `agent-router/config/all.yaml`, built by merging the five engine files into a single
 `AIGatewayRoute` with all 20 alias rules, never served anything. The container reported `Up`
 and restarted in a loop; `26000/v1/models` returned nothing at all.
 
@@ -838,7 +874,7 @@ keeps the file diffable against the five it came from.
 | isolation: `lms-gemma4-e4b` under `unsloth` | **404** on 26000, **400** on 24000 |
 
 **Watch the ceiling per route, not per file.** Five engines at 15 aliases each is fine; one
-engine at 16 is not. `envoy/config/<engine>.yaml` has 5 rules at most today, so only `all.yaml`
+engine at 16 is not. `agent-router/config/<engine>.yaml` has 5 rules at most today, so only `all.yaml`
 was ever near it.
 
 ### 6.11 Codex rejected every MCP call in a headless run — one per-server key
@@ -915,7 +951,7 @@ broken one at random.
 
 ### 6.13 OpenCode waited forever for an approval nobody could give
 
-**Symptom, 2026-10-02.** `7_opencode_sdk/run_benchmark.py` on `lms-gemma-4-31b` through Envoy
+**Symptom, 2026-10-02.** `7_opencode_sdk/run_benchmark.py` on `lms-gemma-4-31b` through Agent Router
 sat for 25 minutes after its second request. LMStudio had answered; OpenCode never sent the
 next one. Its own API said why: the session was `busy` on a `read` of **`/order.json`** — the
 disk root, not the working directory — and `GET /permission` held one pending
@@ -942,7 +978,7 @@ one client.
 3. **Never revert a fix to make another client pass.** Measure both directions, record both,
    keep both assertions. If a client genuinely needs the opposite, give it its own alias with
    `model_info.supported_endpoints: ["/v1/messages"]` — that lever *is* per-alias, and it is
-   the same shape as Envoy's `<alias>-anthropic` aliases.
+   the same shape as Agent Router's `<alias>-anthropic` aliases.
 
 The caller-facing answer stays in one place: the alias table in [`README.md`](README.md)
 § The aliases carries **Provider** and **Gateways** columns, so "what do I call, where, and
@@ -956,11 +992,13 @@ on whose bill" is one table.
    embeddings.
 2. **Re-check openai/codex#19871 and #26234** whenever folder 6 comes up — §5.1. The
    approval bug, #24135, is worked around — §6.11.
-3. **Report §5.7 upstream** — to Envoy AI Gateway, whose `tools/list` result carries an
-   empty `cacheScope`, and to Codex, which drops even a non-empty one. The fake-server
-   test in §5.7 is the whole reproduction.
-4. **Decide whether §5.2 and §5.3 matter to you.** Both are Envoy + hosted OpenAI, both are
-   upstream, and both have a clear next action written into their entries. If Envoy plus a
+3. **Assert the Codex MCP call on `unsloth-qwen4-35b`** — §5.1. Unsloth 2026.11.13 understands
+   the `namespace` shape. The user's choice (2026-12-07): wait until that alias is tracked on BOTH
+   gateways, then run `04_mcp.py` and `05_gateway_mcp.py` on it on both ports and add it to
+   `CALLS_THE_TOOL` and `GATEWAY_MCP_CALLS_THE_TOOL`. Not on `unsloth-gemma4-*`: that run would
+   swap out the model Unsloth holds. §5.7 needs no report: v1.3.0 fixed it.
+4. **Decide whether §5.2 and §5.3 matter to you.** Both are Agent Router + hosted OpenAI, both are
+   upstream, and both have a clear next action written into their entries. If Agent Router plus a
    hosted OpenAI model is a real use case for you, §5.2 is worth filing upstream — it looks
    unreported.
 5. **File §5.2 upstream** if it is still unreported. The one-call reproduction and the #2099
@@ -982,7 +1020,7 @@ cd <gateway>/tests/<folder> && uv run run_benchmark.py --aliases lms-gemma4-26b 
 - **Podman, not Docker.** Each runtime keeps its own volumes and containers. Docker's daemon
   was not even running on 2026-09-05.
 - **No `uv sync` step.** `uv run --directory` builds whichever venv is missing.
-- Health: LiteLLM `24000/health/readiness`, Envoy **`26000/v1/models`** — never
+- Health: LiteLLM `24000/health/readiness`, Agent Router **`26000/v1/models`** — never
   `26064/health`, which goes green before the data plane accepts a connection.
 
 ---
@@ -1024,12 +1062,12 @@ Both projects on **`GATEWAY_ENGINE=unsloth`**, both gateways healthy — **resto
 
 - **LiteLLM now serves 3 aliases on `unsloth`, not ~15.** It ran `discovered-unsloth.yaml`
   until 2026-09-06; auto-discovery was removed, so the hand-written `unsloth.yaml` is the whole
-  list. Set `GATEWAY_ENGINE=all` in `litellm/.env` for all 13, and in `envoy/.env` for all 20.
+  list. Set `GATEWAY_ENGINE=all` in `litellm/.env` for all 13, and in `agent-router/.env` for all 20.
   **`all` is the new default**, but an explicit `unsloth` in each `.env` still wins.
 
 - `litellm/.env` carries a **`GATEWAY_DISCOVERY=true`** line that is now **inert** — compose
   stopped reading it on 2026-09-06 when auto-discovery was removed. Delete the line.
-- `envoy/.env` must keep **`AIGW_DEBUG=false`**. `true` dumps every prompt and reply.
+- `agent-router/.env` must keep **`AIGW_DEBUG=false`**. `true` dumps every prompt and reply.
 - A pre-upgrade database dump sits in this session's scratchpad as
   `litellm-before-upgrade.sql` (170 MB). Only needed if the 1.99.1 upgrade has to be rolled
   back, and that upgrade applied no migrations.

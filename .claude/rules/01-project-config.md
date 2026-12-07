@@ -10,7 +10,7 @@ bare `24000:4000` answered on the Mac's network address), and nothing is deploye
 Since 2026-09-03 each gateway is a **standalone compose project**. There is no root
 `compose.yml`, no root `.env` and no root `tests/`. You start a gateway
 by entering its folder; you remove one by deleting its folder. The design was tested both
-ways on 2026-09-04: `envoy/` was **added** and touched nothing that already existed, and
+ways on 2026-09-04: `envoy/` — `agent-router/` since 2026-12-06 — was **added** and touched nothing that already existed, and
 `mlflow/` was **deleted** and nothing else stopped working.
 
 A third project, `mlflow/` on port 25000, existed until 2026-09-04. It is gone: the folder,
@@ -45,14 +45,21 @@ the day a callback needs a package the base image lacks.
 > `ai-gateway_postgres_data` — every virtual key and spend log since before the split.
 > Rename it and compose silently creates a new empty volume.
 
-### `envoy/` — project name `ai-gateway-envoy`, ports 26000 and 26064
+### `agent-router/` — project name `ai-gateway-agent-router`, ports 26000, 26064, 26070, 26080
+
+Agent Router is the Envoy AI Gateway, renamed upstream on 2026-09-10; only the GitHub repo
+moved, so the image, the CLI and the API kept their names. The folder was `envoy/` until
+2026-12-06.
 
 | Service | Image | Host port | Holds / does |
 |:--|:--|:--|:--|
-| `envoy` | `docker.io/envoyproxy/ai-gateway-cli:latest` | **26000** → 1975, **26064** → 1064 | `aigw run` — Envoy AI Gateway's STANDALONE mode. A real Envoy data plane from one config file. **No Kubernetes, no database, one service** |
+| `agent-router` | `docker.io/envoyproxy/ai-gateway-cli:v1.3.0` | **26000** → 1975, **26064** → 1064 | `aigw run` — Agent Router's STANDALONE mode. A real Envoy data plane from one config file. **No Kubernetes, no database.** Pinned: `:latest` was a v1.4.0 dev build on 2026-12-06 |
+| `prometheus` | `docker.io/prom/prometheus:v3.16.0` | **26070** → 9090 | scrapes `agent-router:1064` every 15 s; 400 days in the volume `prometheus_data` — usage history only |
+| `grafana` | `docker.io/grafana/grafana:13.3.2` | **26080** → 3000 | the usage view: tokens by `x-project` header and alias, plus upstream's GenAI dashboard. Anonymous Viewer, no login |
 
 26000 is the data plane (`/v1/*`, `/anthropic/v1/messages`, `/mcp`); 26064 is the admin
-server (`/metrics`, `/health`) and nothing else. The image ships Envoy pre-downloaded, sets
+server (`/metrics`, `/health`) and nothing else. A caller that sends `x-project: <name>` is
+counted under that name — `OTEL_AIGW_METRICS_REQUEST_HEADER_ATTRIBUTES` in `compose.yml`. The image ships Envoy pre-downloaded, sets
 `AIGW_RUN_ID=0`, runs as nonroot and **carries its own HEALTHCHECK**, so `compose.yml`
 declares none.
 
@@ -75,7 +82,7 @@ failure avoided is not a loud bind error but the silent one: a probe against
 |:--|:--|
 | `~/Projects/Github/lukaskellerstein/mlflow-tutorial` | 3000, 4000, 5432, 5555, 6333/4, 7233, 8080, 9090 |
 | `~/Projects/Github/lukaskellerstein/ai-agent-platform` | 1xxxx |
-| `ai-gateway` | **2xxxx** — 24000, 26000, 26064, 27000 / 27001 for TEI, and 24090 / 26090 for the test MCP server while a test runs. 25000 is free again since 2026-09-04 |
+| `ai-gateway` | **2xxxx** — 24000, 26000, 26064, 26070 / 26080 for Agent Router's Prometheus and Grafana, 27000 / 27001 for TEI, and 24090 / 26090 for the test MCP server while a test runs. 25000 is free again since 2026-09-04 |
 
 ## The words, per project
 
@@ -85,22 +92,22 @@ reads its **own** `.env`:
 | Variable | Values | Default | Picks | In |
 |:--|:--|:--|:--|:--|
 | `GATEWAY_ENGINE` | `all`, `lms`, `unsloth`, `ollama`, `tei`, `openrouter`, `openai`, `cerebras` | **`all`** | which engines | both |
-| `AIGW_DEBUG` | `false`, `true` — **never empty** | `false` | per-request logging | `envoy/` |
+| `AIGW_DEBUG` | `false`, `true` — **never empty** | `false` | per-request logging | `agent-router/` |
 
 **`all` IS THE DEFAULT AND IS A REAL FILE**, `config/all.yaml`, not a list you write. It
-serves every engine at once: 23 aliases on LiteLLM, 37 route rules on Envoy — the latter split
+serves every engine at once: 23 aliases on LiteLLM, 37 route rules on Agent Router — the latter split
 across **seven `AIGatewayRoute`s**, one per engine, because a single route caps at 15 aliases
 (`HTTPRoute.spec.rules` allows 16 and aigw uses one). The two files are
 built differently and the difference matters when you add an alias:
 
-| | `litellm/config/all.yaml` | `envoy/config/all.yaml` |
+| | `litellm/config/all.yaml` | `agent-router/config/all.yaml` |
 |:--|:--|:--|
 | shape | eight `include:` lines | the seven engine files MERGED |
 | copies aliases | **no** | **yes** |
 | adding an alias needs it edited | no | **yes** |
 
-Envoy's copies because `aigw run` takes ONE path — not a directory, not a repeated flag,
-checked against `aigw run --help` on 2026-09-06 — and Envoy's config has no `include:`
+Agent Router's copies because `aigw run` takes ONE path — not a directory, not a repeated flag,
+checked against `aigw run --help` on 2026-09-06 — and Agent Router's config has no `include:`
 mechanism.
 
 **NAMING ONE ENGINE IS THE MONEY GUARD.** Set `GATEWAY_ENGINE=lms` and every other alias is
@@ -116,15 +123,15 @@ Python outside `tests/` and `benchmark/`. Do not propose bringing it back. Root 
 **THE TWO PROJECTS CAN EACH SERVE A DIFFERENT ENGINE.** Before the split one word named a
 file on one side and an environment variable on the other, so they could not diverge. Now:
 
-| | LiteLLM (24000) | Envoy (26000) |
+| | LiteLLM (24000) | Agent Router (26000) |
 |:--|:--|:--|
-| reads | `litellm/.env` | `envoy/.env` |
-| compose selects | `litellm/config/<word>.yaml` | `envoy/config/<word>.yaml` |
+| reads | `litellm/.env` | `agent-router/.env` |
+| compose selects | `litellm/config/<word>.yaml` | `agent-router/config/<word>.yaml` |
 | the aliases are in | that file, or the six it includes | that file |
 
 Check both `.env` files before treating a difference between the ports as a bug.
 
-**NEITHER PROJECT GENERATES ANY CONFIG.** `envoy/` never could — its config would need
+**NEITHER PROJECT GENERATES ANY CONFIG.** `agent-router/` never could — its config would need
 another renderer and its image is distroless with no Python — and `litellm/` stopped on
 2026-09-06. What a gateway serves is readable from the files in `config/` without running
 anything.
@@ -167,18 +174,18 @@ selects **one column**, and the rows are the point: the same weights sit across 
 changing the word and re-running that project's `tests/` measures the engine and nothing else.
 A comparison run still wants one column, because `all` leaves the caller free to pick.
 
-**ENVOY ADDS `-anthropic` NAMES THAT LITELLM DOES NOT HAVE — SIXTEEN OF THEM, ONE PER CHAT
+**AGENT ROUTER ADDS `-anthropic` NAMES THAT LITELLM DOES NOT HAVE — SIXTEEN OF THEM, ONE PER CHAT
 ALIAS** (`lms-gemma4-26b-anthropic`, `openrouter-qwen38-27b-anthropic`, …). They are the SAME
 model on the SAME engine. Thirteen of the sixteen reach an `Anthropic`-schema `AIServiceBackend`, so
-the body is NOT translated — the only way Claude Code can hold a conversation through Envoy.
+the body is NOT translated — the only way Claude Code can hold a conversation through Agent Router.
 **The two `openai-*-anthropic` aliases and `cerebras-qwen38-27b-anthropic` are the exceptions**:
 neither vendor serves `/v1/messages` (Cerebras answered 404, 2026-09-28), so those rules point
 at the plain `OpenAI`-schema backend and still translate. They are plumbing, not vocabulary:
-LiteLLM does not need them, and nothing but `envoy/tests/5_claude_agent_sdk` calls them.
-**21 model aliases + 16 `-anthropic` = the 37 rules in `envoy/config/all.yaml`.** Full note:
-`envoy/README.md`.
+LiteLLM does not need them, and nothing but `agent-router/tests/5_claude_agent_sdk` calls them.
+**21 model aliases + 16 `-anthropic` = the 37 rules in `agent-router/config/all.yaml`.** Full note:
+`agent-router/README.md`.
 
-**`openrouter-gemma4-26b-free` is deliberately absent on 26000.** Envoy has no equivalent of
+**`openrouter-gemma4-26b-free` is deliberately absent on 26000.** Agent Router has no equivalent of
 `extra_body`, so it cannot carry the provider pin, and an unpinned copy would carry exactly
 the raw-text tool-call failure the pin exists to stop. It is the one alias where "the config
 is incomplete" is the wrong diagnosis.
@@ -188,12 +195,12 @@ is incomplete" is the wrong diagnosis.
 - **An alias that answers on one port and 404s on the other.** The two projects keep
   separate lists and neither reads the other's. Three causes now: the alias was added on one
   side only, the `.env` files name different engines, or — since 2026-09-06 — it was added to
-  `envoy/config/<engine>.yaml` but not to `envoy/config/all.yaml`, which copies rather than
+  `agent-router/config/<engine>.yaml` but not to `agent-router/config/all.yaml`, which copies rather than
   includes. **No test catches any of the three.** One alias is absent on 26000 by design:
-  `tei-bge-reranker-m3` — Envoy cannot route a rerank to TEI, and `08_rerank.py` checks that.
-- **Envoy answering `OK` on 26064 while 26000 refuses.** The admin server starts before
+  `tei-bge-reranker-m3` — Agent Router cannot route a rerank to TEI, and `08_rerank.py` checks that.
+- **Agent Router answering `OK` on 26064 while 26000 refuses.** The admin server starts before
   Envoy's listener. Probe `26000/v1/models`, not `26064/health`.
-- **Nothing in `compose logs envoy` after a request.** `AIGW_DEBUG` is `false`, so Envoy's
+- **Nothing in `compose logs agent-router` after a request.** `AIGW_DEBUG` is `false`, so Agent Router's
   stdout goes to a file inside a distroless container. Set it `true` to see anything.
 - **A local engine cannot accrue spend — but only when `GATEWAY_ENGINE` names it.** Then the
   hosted routes are not disabled, they are absent. On `all`, the default, they ARE registered:
@@ -261,7 +268,7 @@ boots, which is why an auth failure usually means the shell that ran `up -d` had
   in [`06-testing.md`](06-testing.md). **The two gateways share a vocabulary but not a
   calling contract**, and the contracts are genuinely different:
 
-  | | LiteLLM | Envoy |
+  | | LiteLLM | Agent Router |
   |:--|:--|:--|
   | `checks_api_key` | yes | no |
   | `lists_models` | yes | **yes** |

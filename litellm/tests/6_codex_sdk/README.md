@@ -129,9 +129,10 @@ is given, so a local model sees nothing it can call. `05` therefore asserts the
 wiring — the server writes `.mcp_tools_listed` when a client lists its tools — and
 prints the call. The aliases it asserts are `GATEWAY_MCP_CALLS_THE_TOOL` in
 `settings.py`: `openrouter-gemma4-26b` on LiteLLM, which called the tool there (one paid
-run, 2026-10-07), and **none on Envoy, on any model**. Codex lists Envoy's tools and then
-drops them: Envoy's `tools/list` result carries `"cacheScope":""`, and Codex 0.155.1
-discards any result that carries `cacheScope`. `TESTING.md` §5.7 has the measurement.
+run, 2026-10-07), and **none yet on Agent Router**. Until v1.3.0 Codex dropped Agent Router's
+whole list, whose `tools/list` result carried `"cacheScope":""`; v1.3.0 sends `"public"`, and
+Codex 0.155.1 called the tool through it on `unsloth-qwen4-35b` (2026-12-07). `TESTING.md`
+§5.7 has both measurements.
 
 The marker cannot lie, measured on both gateways 2026-10-07: with no client
 connected, 60 idle seconds brought no listing to the server, and each of two
@@ -174,10 +175,10 @@ written into `RESULTS.md`:
 
 - **Through LiteLLM there is no first token or decode speed.** LiteLLM's Responses
   stream opens the reasoning item without a `summary` field and never opens the message
-  item, and Codex then surfaces no delta at all. Envoy passes LMStudio's own stream
+  item, and Codex then surfaces no delta at all. Agent Router passes LMStudio's own stream
   through, and both kinds arrive.
 - **A cached count of 0 can mean "not reported".** Codex's count is a required integer,
-  and LiteLLM's `/v1/responses` sends none for LMStudio. Envoy passes LMStudio's through.
+  and LiteLLM's `/v1/responses` sends none for LMStudio. Agent Router passes LMStudio's through.
 
 Run it **outside any other macOS sandbox**: Codex's read-only sandbox is `sandbox-exec`,
 which cannot nest, and inside one every command exits 71 with `sandbox_apply: Operation
@@ -216,4 +217,4 @@ not permitted`.
 ```
 
 **Every Python file but `settings.py` is byte-identical to
-`../../../envoy/tests/6_codex_sdk/`.**
+`../../../agent-router/tests/6_codex_sdk/`.**

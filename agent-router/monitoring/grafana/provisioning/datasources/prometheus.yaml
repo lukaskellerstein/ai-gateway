@@ -1,0 +1,13 @@
+# The one data source: the Prometheus service in ../../../compose.yml, by its
+# service name. `uid: prometheus` is what the dashboard's panels name, so the
+# dashboard needs no import step.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

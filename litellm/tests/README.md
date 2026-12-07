@@ -47,7 +47,7 @@ its `settings.py`, and it calls this gateway the way this repo measured to be ri
 the thinking level set, and nothing in the request that breaks the engine's prompt
 cache.
 
-**`settings.py` is the one file that differs from the same folder in `../../envoy/tests`.**
+**`settings.py` is the one file that differs from the same folder in `../../agent-router/tests`.**
 Everything else in a folder is byte-identical between the two projects and names no
 port, key or model. Nothing is shared between folders: `tests/gateway.py` held the
 URL, the key and the alias for all seven until 2026-09-30, and it went because a
@@ -62,7 +62,7 @@ folder that imports `../gateway.py` cannot be copied alone.
 Every folder here runs, and every folder runs on the sibling suite too. Measured
 2026-09-04:
 
-| Surface | LiteLLM `:24000` | Envoy `:26000` |
+| Surface | LiteLLM `:24000` | Agent Router `:26000` |
 |:--|:--|:--|
 | `/v1/chat/completions` | 200 | 200 |
 | `/v1/models` | 200 | 200 |
@@ -128,7 +128,7 @@ the move to per-folder `settings.py`. The timings below are older — 2026-09-04
 > imports, and every model call it makes. **They are not a gateway benchmark, and
 > they cannot be compared with the sibling suite's numbers.** Both gateways proxy
 > the *same* engine, and measured round-robin on 2026-09-04 the request itself took
-> 0.08 s on LiteLLM and 0.32 s on Envoy at the median — tens of milliseconds
+> 0.08 s on LiteLLM and 0.32 s on Agent Router at the median — tens of milliseconds
 > apart. What moves a folder's number is the
 > engine's warm/cold state, how many calls the folder makes, and whether it spawns
 > an external CLI. Never which proxy is in front.
@@ -187,7 +187,7 @@ arrive renamed `bench_hardware-bench_serial`, and that name is what the scenario
 | Folder | The tool is called through `/mcp` |
 |:--|:--|
 | `3_langchain_langgraph`, `4_deepagents`, `5_claude_agent_sdk`, `7_opencode_sdk` | **yes**, asserted |
-| `6_codex_sdk` | **no** on a local alias — openai/codex#19871, as in its `04_mcp.py`. **Yes** on `openrouter-gemma4-26b`, which bills, so only `--model` runs it |
+| `6_codex_sdk` | **yes** on `openrouter-gemma4-26b`, which bills, so only `--model` runs it. On a local alias only where the engine reads Codex's `namespace` tool (openai/codex#19871) — Unsloth since 2026.11.13, not asserted |
 
 A port that is already taken fails the scenario loudly. The other suite uses 26090, so
 both suites can run at the same time.
