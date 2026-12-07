@@ -156,7 +156,7 @@ behaves differently for `openai/` than for the others — §6.1.
 | **openai** | ✅ **7/7** | **5/7** — §5.2 and §5.3 | `openai-gpt54-mini` | all seven folders | 2026-09-05 02:10 |
 
 **The latest run is Agent Router v1.3.0, 2026-12-07: 6/7** on `unsloth-qwen4-35b` — an alias
-no tracked config holds, served through a temporary copy of `all.yaml`, because LMStudio and
+no tracked Agent Router config holds, served through a temporary copy of `all.yaml`, because LMStudio and
 Ollama were not installed and Unsloth held that model. Folders 1–6 passed; folder 7 is §5.9, a
 client break, the same on LiteLLM. The rows above were not re-run.
 

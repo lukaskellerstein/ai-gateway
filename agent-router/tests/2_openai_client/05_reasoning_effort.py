@@ -27,7 +27,9 @@ from common import Gateway, check, client_for, run
 # the prompt-token count a witness. Gemma 4 ignores the field (25 tokens at every
 # level, 2026-09-30), so there equal counts are correct and prove nothing. Add an
 # alias here only after measuring its template direct, with no gateway in between.
-LEVEL_IN_PROMPT = {"lms-qwen38-27b", "unsloth-qwen38-27b"}
+# Qwen 4 writes it too, but its levels are `low`, `high` and `xhigh`: Unsloth runs
+# `medium` as `low`, one token shorter than `xhigh` (55 against 56, 2026-12-06).
+LEVEL_IN_PROMPT = {"lms-qwen38-27b", "unsloth-qwen38-27b", "unsloth-qwen4-35b"}
 
 MESSAGES = [
     {"role": "system", "content": "You are a careful assistant."},

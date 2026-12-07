@@ -27,7 +27,7 @@ which is which, and the rest names the model: `openrouter-gemma4-26b` is the sam
 `lms-gemma4-26b` on hardware you do not own.
 
 **One engine runs at a time**, and one word in a `.env` picks it. That engine serves one to
-six aliases — Gemma 4 at up to three sizes, Qwen 3.8 27B, an embedder. To compare two engines, change
+seven aliases — Gemma 4 at up to three sizes, Qwen 3.8 27B, Qwen 4 35B, an embedder. To compare two engines, change
 the word and `up -d` again: the names differ only in the prefix.
 
 ## What you get
@@ -286,6 +286,7 @@ the last three are the cloud and cost money.
 | **Gemma 4 12B** — chat, dense | `lms-gemma4-12b` | `unsloth-gemma4-12b` | — | — | — | — | — |
 | **Gemma 4 26B** — chat, large | `lms-gemma4-26b` | `unsloth-gemma4-26b` · `unsloth-gemma4-26b-fast` | `ollama-gemma4-26b` | — | `openrouter-gemma4-26b` · `openrouter-gemma4-26b-free` | — | — |
 | **Qwen 3.8 27B** — chat, large | `lms-qwen38-27b` | `unsloth-qwen38-27b` | — | — | `openrouter-qwen38-27b` | — | `cerebras-qwen38-27b` |
+| **Qwen 4 35B** — chat, **primary** | — | `unsloth-qwen4-35b` (24000 only) | — | — | — | — | — |
 | **GPT 6** — chat, hosted | — | — | — | — | — | `openai-gpt6-luna` · `openai-gpt61-terra` | — |
 | **Embed** | `lms-nomic-embed` | `unsloth-nomic-embed` | `ollama-nomic-embed` | `tei-nomic-embed` | — | `openai-embed3-small` | — |
 | **Rerank** | — | — | — | `tei-bge-reranker-m3` (24000 only) | — | — | — |
@@ -314,6 +315,7 @@ differently on `/v1/messages`. `litellm/README.md` § Provider × route has the 
 | `unsloth-gemma4-26b` | `unsloth/gemma-4-26B-A4B-it-qat-GGUF` | `openai/` | both | 253952 | QAT | same weights as `lms-gemma4-26b`; **it reasons and `lms-gemma4-26b` does not** |
 | `unsloth-gemma4-26b-fast` | `unsloth/gemma-4-26B-A4B-it-qat-GGUF` | `openai/` | both | 253952 | QAT | **the fast route**: the same file with thinking **off**, stored on the route — see below |
 | `unsloth-qwen38-27b` | `unsloth/Qwen3.8-27B-GGUF:UD-Q8_K_XL` | `openai/` | both | 253952 | **UD-Q8_K_XL** | same model as `lms-qwen38-27b`, **not the same build**: Unsloth serves its Anthropic route for GGUF only, and the MLX build answered 503 there |
+| `unsloth-qwen4-35b` | `unsloth/Qwen4-35B-A3B-GGUF` | `openai/` | **24000 only** | 1013504 | UD-Q4_K_XL | **the primary chat model since 2026-12-06.** 35B MoE, 3B active, tools and vision; **it reasons**, at `low`, `high` or `xhigh`, and at `high` when a body names no level — there is no `medium`, and Unsloth runs a caller's `medium` as `low`. See `litellm/config/unsloth.yaml` |
 | `unsloth-nomic-embed` | `second-state/Nomic-embed-text-v1.5-Embedding-GGUF` | `openai/` | both | 2048 | Q8_0 | 768 dims |
 | `ollama-gemma4-e4b` | `gemma4:e4b` | `openai/` | both | 122880 | **Q4_K_M** | not QAT — see below |
 | `ollama-gemma4-26b` | `gemma4:26b` | `openai/` | both | 253952 | **Q4_K_M** | not QAT |

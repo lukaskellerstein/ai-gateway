@@ -181,7 +181,7 @@ One word in `.env` decides what this gateway serves. Compose interpolates from t
 environment first**, then `.env`.
 
 ```bash
-GATEWAY_ENGINE=all        # the default: every engine at once, 23 aliases
+GATEWAY_ENGINE=all        # the default: every engine at once, 24 aliases
 ```
 
 **There is no `COMPOSE_PROFILES` line.** It went with the split: the directory you stand in is
@@ -190,7 +190,7 @@ now the choice of gateway, and `up -d` here starts this one whether or not `.env
 **Which engine.** One word names one file, `config/<engine>.yaml`. A typo is a clean crash:
 the file does not exist and `litellm` exits saying so.
 
-**`all` is the default and serves every engine at once** — 23 aliases from one gateway.
+**`all` is the default and serves every engine at once** — 24 aliases from one gateway.
 `config/all.yaml` is eight `include:` lines and copies nothing, so the per-engine files stay the
 one place an alias is written. **The seven engine words are for isolation**: name one and every
 other alias is absent from the running config, not disabled, and a 404 on it is correct.
