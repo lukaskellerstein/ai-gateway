@@ -109,11 +109,12 @@ read-only) · [`lsp.md`](rules/lsp.md) (no `lsp-*` plugin here, so use `grep`) �
   names ONE FILE — `<project>/config/<word>.yaml` — and `all.yaml` is a real file, not a list
   you write. LiteLLM's is **eight `include:` lines that copy nothing**; Agent Router's **COPIES the seven
   engine files**, because `aigw run` takes one path and Agent Router has no `include:` mechanism
-  (checked against `aigw run --help`, 2026-09-06). LiteLLM serves 23 aliases on `all`, Agent Router 37
+  (checked against `aigw run --help`, 2026-09-06). LiteLLM serves 24 aliases on `all`, Agent Router 37
   route rules (Cerebras added 2026-09-28, Qwen 3.8 on three more engines 2026-09-29, Gemma 4
   12B on `lms` and `unsloth` 2026-10-03, `unsloth-gemma4-26b-fast` 2026-10-04, TEI 2026-10-08,
   GPT 6 in place of `openai-gpt54-mini` 2026-11-04 — **OpenAI aliases are GPT 6 or newer
-  only**, by the user's choice; never add an older one back).
+  only**, by the user's choice; never add an older one back; `unsloth-qwen4-35b`, the
+  user's PRIMARY chat model, 2026-12-06, LiteLLM only so far).
 - **`GATEWAY_ENGINE` NAMES ANY FILE IN `config/`, AND TWO OF THEM ARE GITIGNORED.**
   `<project>/config/lukas.yaml` is the user's PERSONAL config — every chat and embedding model
   downloaded in LMStudio and Unsloth Studio on this laptop, built 2026-09-08. **52 aliases on

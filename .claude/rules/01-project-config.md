@@ -95,7 +95,7 @@ reads its **own** `.env`:
 | `AIGW_DEBUG` | `false`, `true` — **never empty** | `false` | per-request logging | `agent-router/` |
 
 **`all` IS THE DEFAULT AND IS A REAL FILE**, `config/all.yaml`, not a list you write. It
-serves every engine at once: 23 aliases on LiteLLM, 37 route rules on Agent Router — the latter split
+serves every engine at once: 24 aliases on LiteLLM, 37 route rules on Agent Router — the latter split
 across **seven `AIGatewayRoute`s**, one per engine, because a single route caps at 15 aliases
 (`HTTPRoute.spec.rules` allows 16 and aigw uses one). The two files are
 built differently and the difference matters when you add an alias:
@@ -160,6 +160,7 @@ Callers name an **alias**, never a model — the model behind a name is expected
 | Gemma 4 12B | `lms-gemma4-12b` | `unsloth-gemma4-12b` | — | — | — | — | — |
 | Gemma 4 26B | `lms-gemma4-26b` | `unsloth-gemma4-26b` · `unsloth-gemma4-26b-fast` | `ollama-gemma4-26b` | — | `openrouter-gemma4-26b` · `openrouter-gemma4-26b-free` | — | — |
 | Qwen 3.8 27B | `lms-qwen38-27b` | `unsloth-qwen38-27b` | — | — | `openrouter-qwen38-27b` | — | `cerebras-qwen38-27b` |
+| Qwen 4 35B — **primary** | — | `unsloth-qwen4-35b` — **LiteLLM only** | — | — | — | — | — |
 | GPT 6 | — | — | — | — | — | `openai-gpt6-luna` · `openai-gpt61-terra` | — |
 | embed | `lms-nomic-embed` | `unsloth-nomic-embed` | `ollama-nomic-embed` | `tei-nomic-embed` | — | `openai-embed3-small` | — |
 | rerank | — | — | — | `tei-bge-reranker-m3` — **LiteLLM only** | — | — | — |

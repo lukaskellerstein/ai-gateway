@@ -199,6 +199,71 @@ model_list:
       max_input_tokens: 253952            # 262144 − the 8192 output reserve
       max_output_tokens: 8192
 
+  # Qwen 4 35B-A3B — THE PRIMARY CHAT MODEL SINCE 2026-12-06, the user's choice over Gemma 4.
+  # A MoE: 256 experts, 8 used, ~3B active, so it decodes like a small model — ~110 tok/s on
+  # 8888 direct (2026-12-06), against 23 for the dense `unsloth-qwen38-27b`. Tools, and vision
+  # through the mmproj-F16 Studio loads beside it. Studio drafts with the model's own MTP head.
+  #
+  # UD-Q4_K_XL, AND THE ONLY QUANT ON THIS DISK, so the bare repo name cannot load another one
+  # today. Pin `:UD-Q4_K_XL` the day a second quant is downloaded — `unsloth-qwen38-27b` says why.
+  # Window 1046272: `context_length` in GET /v1/models with this model loaded (native 1048576).
+  #
+  # NO TWIN ON ANOTHER ENGINE, AND NO AGENT ROUTER ROUTE YET: LiteLLM only, as asked (2026-12-06).
+  # The user chose to add the Agent Router copy, with its `-anthropic` twin, with the move to
+  # Agent Router. #14 made the move without it, so that copy is still to do.
+  #
+  # ITS THINKING LEVELS ARE NOT QWEN 3.8'S. The GGUF's own chat template accepts `low`, `high`,
+  # `xhigh` and `off`, defaults to `high`, and writes "Reasoning effort is set to <level>." at
+  # the top of the system prompt. THERE IS NO `medium`. Unsloth's API takes OpenAI's names and
+  # maps the rest, measured on 8888 direct 2026-12-06 (Studio's log names the first two):
+  #   `medium`, `minimal` -> `low`     `none` -> off     `max` -> `xhigh` (56 prompt tokens, as xhigh)
+  #   `off` itself        -> 400, refused by Unsloth's request validation before the template
+  # So EVERY CALLER THAT SENDS `medium` GETS `low` — the tests/ default, and most SDK defaults.
+  # What a level costs, 8888 direct, completion tokens:
+  #   easy (x² − y² = 945, two runs)   low 369–378   high 721–727   xhigh 621–650   max 661–722
+  #   hard (5 distinct digits sum 20)  low 3294 43 s  high 3887 47 s  xhigh 3832 49 s  max 4678
+  # Every level answered both correctly (1872 is right). `none` wrote its working into the
+  # reply instead: 2560 tokens, and no bare number.
+  - model_name: unsloth-qwen4-35b
+    litellm_params:
+      model: openai/unsloth/Qwen4-35B-A3B-GGUF
+      api_base: os.environ/UNSLOTH_API_BASE
+      api_key: os.environ/UNSLOTH_API_KEY
+      # Shadow price: OpenRouter's own qwen/qwen4-35b-a3b, $0.06 · $0.36 per 1M, 2026-12-06.
+      input_cost_per_token: 0.00000006
+      output_cost_per_token: 0.00000036
+      # Reasoning and reply share this. The hard prompt above took up to 4678, so Qwen 3.8's
+      # 8192 would leave under 2x headroom — and a window of 1M makes the bigger reserve free.
+      max_tokens: 32768
+      timeout: 3600
+      # THE LEVEL FOR A CALLER WHO SENDS NONE. A caller's own level still wins.
+      # WHY:        `high`, the user's choice (2026-12-06), from the costs above — and the
+      #             template's own default. It is stored so the choice is the gateway's, and
+      #             survives a template that changes its default. A caller who sends `medium`
+      #             still runs at `low`: Unsloth maps it before this line could matter.
+      # SCOPE:      provider=openai (Unsloth)  route=/v1/chat/completions and /v1/responses.
+      #             NOT /v1/messages: a stored `xhigh` never arrived there (below), so Claude
+      #             Code and the Claude Agent SDK do not get this level. Which one they get —
+      #             the template's `high` or `low` — the prompt count cannot tell.
+      # PROVEN:     2026-12-06, LiteLLM 1.108.0, `max_tokens: 1`, prompt tokens. Stored `xhigh`:
+      #             no level 26 on chat and /v1/responses, 25 (4 + 21 cache-read) on
+      #             /v1/messages; a caller's `low` 25. Stored `low`: no level 25, `xhigh` 26.
+      #             Stored `high`, the easy prompt with no level, three runs: 651–742 completion
+      #             tokens, 811–1000 thinking chars — `high`'s range, not `low`'s 418–423 / 500–527.
+      # NO `allowed_openai_params`, unlike `unsloth-qwen38-27b`: on 1.108.0 `drop_params` no
+      #             longer drops the field here. With the line removed, a caller's `low` still
+      #             ran at 25 against the stored `xhigh`'s 26, and /v1/messages read 25 with
+      #             the line and without it. If 05 goes red, put it back.
+      # GUARDED BY: tests/2_openai_client/05_reasoning_effort.py --model unsloth-qwen4-35b.
+      #             It goes red if a caller's level is dropped, or if this line stores `xhigh`
+      #             or `none`. IT STAYS GREEN IF THE LINE IS DELETED: it then runs the
+      #             template's `high`, the same level, and `low` against `high` is one token
+      #             each, so nothing here would see a change to `low` either.
+      reasoning_effort: high
+    model_info:
+      max_input_tokens: 1013504           # 1046272 − the 32768 output reserve
+      max_output_tokens: 32768
+
   # The Q8_0 build of the same nomic v1.5 the other engines serve — more fidelity per vector,
   # and NOT interchangeable with theirs. `lms-nomic-embed` is Q4_K_M, `ollama-nomic-embed` is
   # F16, and `openai-embed3-small` is a different model at 1536 dims. An index built with one
